@@ -1,6 +1,8 @@
 """Loopback-only shell for the Drift download workspace."""
 import argparse
 import hmac
+import hashlib
+from decimal import Decimal, localcontext
 from http.cookies import SimpleCookie
 import json
 from pathlib import Path
@@ -14,6 +16,23 @@ from waitress import create_server
 
 PILOT_ID = '2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f'
 UI_ROOT = Path(__file__).resolve().parent
+
+
+def adjust_split_prices(rows, transitions):
+    factors = {item['session_date']: item['split_factor'] for item in transitions}
+    if len(factors) != len(transitions) or set(factors) != {row['session_date'] for row in rows}:
+        raise ValueError('incomplete split coverage')
+    cumulative = Decimal(1)
+    with localcontext() as context:
+        context.prec = 40
+        for row in reversed(rows):
+            factor = factors[row['session_date']]
+            if factor is None or not factor.is_finite() or factor <= 0:
+                raise ValueError('unknown split factor')
+            for name in ('open', 'high', 'low', 'close'):
+                if row[name] is not None:
+                    row[name] = row[name] / cumulative
+            cumulative *= factor
 
 
 class Application:
@@ -88,7 +107,7 @@ class Application:
             return self.response(start, '200 OK', {'items': [], 'next_cursor': None})
         if path == f'/api/v1/pilot/{PILOT_ID}/bars':
             query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
-            if set(query) != {'symbol'} or query['symbol'] not in (['XOM'], ['XLE']):
+            if set(query) - {'symbol', 'basis'} or query.get('symbol') not in (['XOM'], ['XLE']) or query.get('basis', ['raw']) not in (['raw'], ['split']):
                 return self.error(start, '400 Bad Request', 'INVALID_SYMBOL', 'Choose XOM or XLE.')
             symbol = query['symbol'][0]
             try:
@@ -108,12 +127,27 @@ class Application:
                 if len(rows) > 1000:
                     raise ValueError('preview limit')
                 rows.sort(key=lambda row: row['session_date'])
+                if query.get('basis', ['raw']) == ['split']:
+                    # Bind the factors and prices to the accepted pilot artifact.
+                    expected_hashes = {
+                        'daily_prices.parquet': 'c25d52ad79b1e6719f7790325dec3781b2b61c33fd3c15095668c8d4ce935518',
+                        'returns.parquet': '858de70e9d00a512903742d438657c8b52137ded19d36d7a0603df3f3cdf1a4c',
+                    }
+                    paths = [current, current.parent / 'returns.parquet']
+                    for path in paths:
+                        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hashes[path.name]:
+                            raise ValueError('pilot integrity')
+                    transitions = pq.read_table(paths[1], columns=['instrument_id', 'session_date', 'split_factor'],
+                                                filters=[('instrument_id', '=', symbol)]).to_pylist()
+                    adjust_split_prices(rows, transitions)
                 for row in rows:
                     row['session_date'] = row['session_date'].isoformat()
                     for name in ('open', 'high', 'low', 'close', 'volume'):
                         row[name] = str(row[name]) if row[name] is not None else None
                 return self.response(start, '200 OK', {'dataset': PILOT_ID, 'symbol': symbol, 'rows': rows})
             except Exception:
+                if query.get('basis', ['raw']) == ['split']:
+                    return self.error(start, '409 Conflict', 'ADJUSTMENT_UNAVAILABLE', 'Split-adjusted prices are unavailable for this pilot data.')
                 return self.error(start, '404 Not Found', 'PILOT_UNAVAILABLE', 'The local pilot data is unavailable.')
         return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
 

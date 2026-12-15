@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from datetime import date
+from decimal import Decimal
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -92,6 +93,25 @@ class ServiceTest(unittest.TestCase):
 
 
 class BoundaryUnitTest(unittest.TestCase):
+    def test_split_adjustment_and_unknown_coverage(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('drift_ui_app_split', ROOT / 'ui/app.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        dates = [date(2025, 12, 4), date(2025, 12, 5)]
+        rows = [{'session_date': day, 'open': None, 'high': None, 'low': None,
+                 'close': Decimal(value), 'volume': 10} for day, value in zip(dates, ['92.22', '45.92'])]
+        transitions = [{'session_date': dates[0], 'split_factor': Decimal('1')},
+                       {'session_date': dates[1], 'split_factor': Decimal('2')}]
+        module.adjust_split_prices(rows, transitions)
+        self.assertEqual([row['close'] for row in rows], [Decimal('46.11'), Decimal('45.92')])
+        self.assertEqual([row['volume'] for row in rows], [10, 10])
+        transitions[1]['split_factor'] = None
+        with self.assertRaises(ValueError):
+            module.adjust_split_prices(rows, transitions)
+        with self.assertRaises(ValueError):
+            module.adjust_split_prices(rows, transitions[:1])
+
     def test_internal_error_is_sanitized(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location('drift_ui_app', ROOT / 'ui/app.py')
