@@ -8,7 +8,11 @@ Raw pages, checkpoints, Parquet and manifests stay in a private local workspace.
 
 ## Stack and boundary
 
-Propose Python 3.15 standard-library HTTP server with a bounded worker thread and static local HTML/JS, using existing PyArrow for Parquet. This matches U01 and the pinned runtime without a new web or frontend dependency. The spike below proves only import/start/loopback routing, not production security, performance or Docker parity. U03 must implement and test those controls; a maintained third-party server remains an option if the controls prove unsuitable. Python 3.15.2 is required by the existing project; Docker uses a pinned Python 3.15.2 slim base. Browser and service use one origin; native service binds 127.0.0.1 and Docker publishes only 127.0.0.1 on the host.
+Use one Waitress WSGI process for the credential-handling service, static local HTML/JS, and the existing PyArrow dependency. Waitress 3.0.2 is the candidate exercised below. It adds one pure-Python wheel with no runtime dependencies and gives U03 bounded HTTP threads and connections, request-size limits, and idle socket timeouts. Keep acquisition in a separate bounded worker so progress and cancellation can be served during a job. U03 owns the start/stop sequence and must verify orderly worker shutdown and checkpoint disposition. [Waitress configuration](https://docs.pylonsproject.org/projects/waitress/en/stable/arguments.html)
+
+Keep Python's `http.server` for U01's read-only prototype. Python documents its limited security checks. The single-threaded `HTTPServer` can also wait on a browser's idle connection, while `ThreadingHTTPServer` creates a thread per accepted connection. Waitress supplies those HTTP resource controls without making Drift implement them itself. Host and Origin validation, CSRF, credential handling, and provider deadlines remain application responsibilities. [Python HTTP server documentation](https://docs.python.org/3/library/http.server.html)
+
+The web server is an app-only dependency. Keep its dependency inventory separate from the legacy foundation distribution and pin the tested wheel by hash when integrating it. Drift's pinned Docker image uses Python 3.15.2. Browser and service use one origin. Native service binds 127.0.0.1. A container may bind inside its private network namespace, with the published host port restricted to 127.0.0.1. Disable proxy-header trust for the direct local connection.
 
 Validate Host against the configured loopback host/port; reject untrusted Origin on all mutations. Issue a random per-process CSRF token through same-origin bootstrap and require it on every mutation alongside a random session cookie (`HttpOnly`, `SameSite=Strict`, scoped to local origin); no wildcard CORS, JSONP or state-changing GET. Refuse cross-site and DNS-rebinding attempts; restrict methods, content type and body size. Ensure error handling never echoes key, authenticated URL, traceback or private path. No CDN, analytics, dynamic destination, user path, or arbitrary query. Return `Cache-Control: no-store` for session/data APIs. Local service is not a security boundary against other processes running as the same user.
 
@@ -48,20 +52,49 @@ The accepted XOM/XLE pilot has its own dataset, audit and human acceptance recei
 
 `acquisition.plan.source_fingerprint()` hashes every `.py`/`.json` under installed `drift_data`, plus versions of exchange-calendars, numpy, pandas, tzdata and jsonschema. `check_plan(..., require_current=True)` rejects a different current fingerprint; adding modules or changing one of those dependencies can block old acquisition plans. `reproduction.run.source_files()` also hashes the installed package tree; its environment records source hash, dependencies and runtime. Reproduction reports source match and portable bundle verification compares bundled and active source to stored hashes (`bundle.py`). Therefore put UI/server modules outside `src/drift_data` where possible, preserve its locked dependencies, and do not silently modify manifests or suppress comparisons. Changes to shared provider/storage code can still change fingerprints; test and provide a versioned, explicit compatibility/replay strategy before implementing them. A separate UI directory alone does not prove old artifacts replay on every future runtime.
 
-Review `tests/test_reproduction.py` for portable relocation, exact logical/quality results, source mismatch, extra/missing/tampered bundle files and fail-closed handling; also retain acquisition plan, transport, storage interruption and existing Docker/offline guard checks when those components change. U02 has not rerun those suites or proven old artifacts with a new service.
+Review `tests/test_reproduction.py` for portable relocation, exact logical/quality results, source mismatch, extra/missing/tampered bundle files and fail-closed handling; also retain acquisition plan, transport, storage interruption and existing Docker/offline guard checks when those components change. U02 adds no files under `src/drift_data`. The smoke uses synthetic data and does not replay the accepted pilot through a new service.
 
 ## Isolated compatibility spike
 
-On macOS 15.7.3 arm64, Python 3.15.2, stdlib only, an isolated venv imported `http.server`, `threading` and `urllib.request`; a server bound to 127.0.0.1 on an ephemeral port and returned `200` / `ok`. No provider requests or credentials. No dependency was added or resolved; the venv used the Python distribution's bundled standard library. Reproduce:
+The initial standard-library smoke established that Python 3.15.2 could serve one local request. The follow-up started from a clean macOS arm64 venv, installed all of `requirements.lock` with hash checking, installed Drift, and passed the installed dependency inventory check. It then installed the hash-verified Waitress wheel and passed `pip check`. The same candidate was exercised inside Drift's rebuilt production image from the pinned Dockerfile, as UID 10001 with `--network none` and a read-only root filesystem.
+
+The repeatable smoke writes and reads one synthetic Parquet row in memory with PyArrow, then serves the result over a random loopback port. The response must be HTTP 200 with date `2025-01-02` and the decimal string `101.1200`. Python 3.15.2, Waitress 3.0.2 and PyArrow 26.0.1 passed on macOS arm64, Docker Linux arm64, and Docker Linux amd64 under emulation. The smoke verifies dependency and runtime compatibility. U03 still needs to verify application boundary controls and integrated startup/shutdown. No provider requests or credentials were used.
+
+From the repository root, with Python 3.15.2 on `PATH`:
 
 ```sh
-/Users/sidrana/miniforge3/envs/drift/bin/python -m venv /private/tmp/drift-u02-spike
-/private/tmp/drift-u02-spike/bin/python -m http.server 8766 --bind 127.0.0.1 --directory /private/tmp
-# In another terminal: curl -I http://127.0.0.1:8766/
-# Stop the server with Ctrl-C.
+spike=$(mktemp -d)
+python -m venv "$spike/venv"
+py="$spike/venv/bin/python"
+mkdir "$spike/wheels"
+cat > "$spike/wheels/server.lock" <<'LOCK'
+waitress==3.0.2 --hash=sha256:c56d67fd6e87c2ee598b76abdd4e96cfad1f24cacdea5078d382b1f9d7b5ed2e
+LOCK
+"$py" -m pip download --only-binary=:all: --require-hashes -r "$spike/wheels/server.lock" -d "$spike/wheels"
+"$py" -m pip install --only-binary=:all: --require-hashes -r requirements.lock
+PIP_NO_INDEX=1 "$py" -m pip install --no-deps --no-build-isolation .
+"$py" scripts/check_dependency_inventory.py --installed
+"$py" -m pip install --no-index --find-links "$spike/wheels" --require-hashes -r "$spike/wheels/server.lock"
+"$py" -m pip check
+"$py" scripts/u02_compat_smoke.py
 ```
 
-The actual automated smoke used an ephemeral port and a handler returning `ok`, not the directory-serving command above. It did not install the full locked dependency set or test Docker. U03 must verify the integrated stack, applicable locked dependencies and container architecture before claiming delivery.
+With the same wheel directory, run the single-platform Docker smoke. Set `platform` to `linux/arm64` or `linux/amd64` as appropriate:
+
+```sh
+platform=linux/arm64
+docker build --platform "$platform" --target production -t drift-data:u02-compat .
+docker run --rm --platform "$platform" --network none --read-only \
+  --tmpfs /tmp:rw,nosuid,nodev \
+  -v "$PWD/scripts/u02_compat_smoke.py:/smoke.py:ro" \
+  -v "$spike/wheels:/wheels:ro" \
+  --entrypoint sh drift-data:u02-compat -c '
+    python -m pip install --no-index --find-links /wheels --require-hashes --target /tmp/u02 -r /wheels/server.lock &&
+    PYTHONPATH=/tmp/u02 python -m pip check &&
+    PYTHONPATH=/tmp/u02 python /smoke.py'
+```
+
+The candidate wheel hash is published with the release. [Waitress 3.0.2 wheel metadata](https://pypi.org/project/waitress/3.0.2/#files)
 
 ## Sid's review
 
@@ -69,6 +102,6 @@ The actual automated smoke used an ephemeral port and a handler returning `ok`, 
 2. Is session-only key entry with a 30-minute idle expiry acceptable?
 3. Are interruption, explicit reconnection and resume understandable?
 4. Are coverage gaps and the distinction from the accepted pilot clear?
-5. Is the proposed one-service experience adequate before production service work begins?
+5. Does the proposed one-service workflow fit the intended local use?
 
 No further decision is required to finish this design draft. Expiry duration is a product recommendation for Sid to adjust; actual provider entitlement and production security remain implementation and verification tasks.
