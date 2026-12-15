@@ -1,0 +1,151 @@
+"""Loopback-only shell for the Drift download workspace."""
+import argparse
+import hmac
+from http.cookies import SimpleCookie
+import json
+from pathlib import Path
+import secrets
+import sys
+import threading
+import time
+from urllib.parse import parse_qs
+
+from waitress import create_server
+
+PILOT_ID = '2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f'
+UI_ROOT = Path(__file__).resolve().parent
+
+
+class Application:
+    def __init__(self, workspace, pilot_root, port):
+        self.workspace = workspace
+        self.pilot_root = pilot_root
+        self.authority = f'127.0.0.1:{port}'
+        self.session = None
+        self.lock = threading.Lock()
+
+    def response(self, start, status, data, headers=()):
+        body = json.dumps(data).encode()
+        start(status, [('Content-Type', 'application/json'), ('Content-Length', str(len(body))),
+                       ('Cache-Control', 'no-store'), *headers])
+        return [body]
+
+    def error(self, start, status, code, message):
+        return self.response(start, status, {'error': {'code': code, 'message': message, 'retryable': False}})
+
+    def __call__(self, env, start):
+        try:
+            return self.handle(env, start)
+        except Exception:
+            return self.error(start, '500 Internal Server Error', 'INTERNAL_ERROR', 'The request could not be completed.')
+
+    def handle(self, env, start):
+        if env.get('HTTP_HOST') != self.authority:
+            return self.error(start, '400 Bad Request', 'INVALID_HOST', 'Invalid host.')
+        method, path = env['REQUEST_METHOD'], env['PATH_INFO']
+        origin = env.get('HTTP_ORIGIN')
+        expected = 'http://' + self.authority
+        if (origin and origin != expected) or (method not in ('GET', 'HEAD') and origin != expected):
+            return self.error(start, '403 Forbidden', 'INVALID_ORIGIN', 'Request origin is not allowed.')
+        cookie = SimpleCookie()
+        try:
+            cookie.load(env.get('HTTP_COOKIE', ''))
+            session_id = cookie['drift_session'].value if 'drift_session' in cookie else ''
+        except Exception:
+            session_id = ''
+        with self.lock:
+            now = time.monotonic()
+            if self.session and now - self.session['last'] >= 1800:
+                self.session = None
+            valid = bool(self.session and hmac.compare_digest(session_id, self.session['id']))
+            if valid:
+                self.session['last'] = now
+            if method == 'GET' and path == '/api/v1/session/bootstrap':
+                if not valid:
+                    if self.session:
+                        return self.error(start, '409 Conflict', 'SESSION_BUSY', 'Another session is active.')
+                    self.session = {'id': secrets.token_urlsafe(32), 'csrf': secrets.token_urlsafe(32), 'last': now}
+                return self.response(start, '200 OK', {'csrf_token': self.session['csrf']},
+                                     [('Set-Cookie', f"drift_session={self.session['id']}; Path=/; HttpOnly; SameSite=Strict")])
+            if method not in ('GET', 'HEAD'):
+                token = env.get('HTTP_X_CSRF_TOKEN', '')
+                if not valid or not hmac.compare_digest(token, self.session['csrf']):
+                    return self.error(start, '403 Forbidden', 'INVALID_SESSION', 'Session verification failed.')
+                if method == 'POST' and path == '/api/v1/session/disconnect':
+                    self.session = None
+                    return self.response(start, '200 OK', {'state': 'disconnected'},
+                                         [('Set-Cookie', 'drift_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')])
+        if method != 'GET':
+            return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
+        if path == '/':
+            data = (UI_ROOT / 'index.html').read_bytes()
+            start('200 OK', [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(data))),
+                             ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
+            return [data]
+        if path == '/health':
+            return self.response(start, '200 OK', {'status': 'ok'})
+        if path == '/api/v1/datasets':
+            return self.response(start, '200 OK', {'items': [], 'next_cursor': None})
+        if path == f'/api/v1/pilot/{PILOT_ID}/bars':
+            query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
+            if set(query) != {'symbol'} or query['symbol'] not in (['XOM'], ['XLE']):
+                return self.error(start, '400 Bad Request', 'INVALID_SYMBOL', 'Choose XOM or XLE.')
+            symbol = query['symbol'][0]
+            try:
+                if self.pilot_root is None:
+                    raise ValueError('missing pilot root')
+                relative = Path('configs/data/normalizations') / PILOT_ID / 'daily_prices.parquet'
+                current = self.pilot_root
+                for part in relative.parts:
+                    current = current / part
+                    if current.is_symlink():
+                        raise ValueError('symlink')
+                if not current.resolve().is_relative_to(self.pilot_root):
+                    raise ValueError('escape')
+                import pyarrow.parquet as pq
+                columns = ['instrument_id', 'session_date', 'open', 'high', 'low', 'close', 'volume', 'close_valid']
+                rows = pq.read_table(current, columns=columns, filters=[('instrument_id', '=', symbol)]).to_pylist()
+                if len(rows) > 1000:
+                    raise ValueError('preview limit')
+                rows.sort(key=lambda row: row['session_date'])
+                for row in rows:
+                    row['session_date'] = row['session_date'].isoformat()
+                    for name in ('open', 'high', 'low', 'close', 'volume'):
+                        row[name] = str(row[name]) if row[name] is not None else None
+                return self.response(start, '200 OK', {'dataset': PILOT_ID, 'symbol': symbol, 'rows': rows})
+            except Exception:
+                return self.error(start, '404 Not Found', 'PILOT_UNAVAILABLE', 'The local pilot data is unavailable.')
+        return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Start the local Drift workspace')
+    parser.add_argument('--workspace-root', required=True, type=Path)
+    parser.add_argument('--pilot-root', type=Path, help='Repository root containing the optional pilot data')
+    parser.add_argument('--port', type=int, default=8765)
+    args = parser.parse_args()
+    if not args.workspace_root.is_dir() or not 0 <= args.port <= 65535:
+        parser.error('workspace root must be an existing directory and port must be between 0 and 65535')
+    if args.pilot_root and not args.pilot_root.is_dir():
+        parser.error('pilot root must be an existing directory')
+    app = Application(args.workspace_root.resolve(), args.pilot_root.resolve() if args.pilot_root else None, args.port)
+    try:
+        server = create_server(app, host='127.0.0.1', port=args.port, threads=4, connection_limit=32,
+                               channel_timeout=15, max_request_header_size=8192, max_request_body_size=16384,
+                               expose_tracebacks=False, trusted_proxy=None)
+    except OSError:
+        print('Could not start Drift. Check that the selected port is available.', file=sys.stderr)
+        return 1
+    app.authority = f'127.0.0.1:{server.effective_port}'
+    print(f'Drift workspace: http://{app.authority}', flush=True)
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        print('\nDrift stopped.', flush=True)
+    finally:
+        server.close()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
