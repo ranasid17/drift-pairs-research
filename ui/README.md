@@ -25,3 +25,16 @@ Run the service integration checks separately from the foundation offline harnes
 ```sh
 python -m unittest discover -s ui/tests -p test_service.py -v
 ```
+
+## U04 provider adapter
+
+Install the project in the same environment with `python -m pip install --no-deps --no-build-isolation .`. `ui.provider_adapter.DailyProvider` accepts an explicit in-memory `Credential` and requires `online=True`. `DailyRequest` takes one ticker and inclusive `date` bounds. `resolve` verifies the provider reference and `fetch` returns the resolved instrument and the existing transport's complete sanitized page chain. Pass `on_page` to receive verified pages. The host is fixed to `api.massive.com`; daily aggregate requests explicitly set `adjusted=false`. Credentials are never loaded from the environment by this adapter.
+
+The reference policy accepts active US USD common stocks and ETFs with a primary exchange in XNYS, XNAS, XASE, ARCX, BATS, IEXG, or MEMX. Other exchanges are rejected pending explicit validation. It accepts ticker punctuation such as `BRK.B` and `BRK-B`. This is an adapter contract only. The web service does not dispatch provider requests.
+
+Run the synthetic demonstration and adapter tests without network access. The fixtures exercise `AAPL`, `XOM`, `BRK.B`, `BRK-B`, and invalid symbols.
+
+```sh
+python ui/tests/provider_demo.py
+python -m unittest discover -s ui/tests -p test_provider_adapter.py -v
+```
