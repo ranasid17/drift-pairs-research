@@ -38,3 +38,7 @@ Run the synthetic demonstration and adapter tests without network access. The fi
 python ui/tests/provider_demo.py
 python -m unittest discover -s ui/tests -p test_provider_adapter.py -v
 ```
+
+## U05 fixture publication
+
+From the repository root, run `PYTHONPATH=. python ui/tests/download_demo.py --workspace /tmp/drift-u05-demo`. The output identifies a synthetic Parquet artifact and its coverage. Its five rows close at 101 on January 2, 3, 6, 7, and 10, 2025. January 8 is deliberately missing. January 9 was a market closure. The `downloads/v1` catalog is registered after the verified artifact is published. The library UI continues to show the U03 shell until later integration.
