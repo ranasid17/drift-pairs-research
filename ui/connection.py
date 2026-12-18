@@ -5,6 +5,7 @@ import json
 import math
 import secrets
 from zoneinfo import ZoneInfo
+from urllib.parse import urlsplit
 
 import exchange_calendars
 
@@ -75,6 +76,22 @@ class FixtureAdapter:
                   'demo-limit': 429}.get(key, 401)
         if status != 200:
             return Response(status, {}, b'{}')
+        parts = urlsplit(url).path.split('/')
+        if '/v2/aggs/ticker/' in url:
+            ticker, start, end = parts[4], date.fromisoformat(parts[-2]), date.fromisoformat(parts[-1])
+            calendar = exchange_calendars.get_calendar('XNYS', start=(start-timedelta(days=10)).isoformat(),
+                                                       end=(end+timedelta(days=10)).isoformat())
+            sessions = calendar.sessions_in_range(start.isoformat(), end.isoformat())
+            rows = []
+            for session in sessions[:30]:
+                day = session.date()
+                hour = 21 if day >= date(2026, 12, 7) else 0
+                stamp = datetime.combine(day if hour == 0 else day-timedelta(days=1),
+                                         datetime.min.time(), EASTERN) + timedelta(hours=hour)
+                rows.append({'t': int(stamp.timestamp()*1000), 'o': 100, 'h': 103,
+                             'l': 99, 'c': 101, 'v': 1200})
+            return Response(200, {}, json.dumps({'status': 'OK', 'ticker': ticker,
+                                                   'adjusted': False, 'results': rows}).encode())
         ticker = url.rsplit('/', 1)[-1]
         names = {'AAPL': 'Apple Inc.', 'NVDA': 'NVIDIA Corporation', 'SPY': 'SPDR S&P 500 ETF Trust',
                  'BRK.B': 'Berkshire Hathaway Inc.', 'XOM': 'Exxon Mobil Corporation',

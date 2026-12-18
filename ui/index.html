@@ -78,7 +78,8 @@ header select{padding:.4rem} .controls label{flex-basis:100%}
 <p id="instrument" role="status"></p>
 <div id="review" hidden tabindex="-1"><h3>Request preview</h3><p id="period"></p>
 <p>Vendor daily bars, unadjusted · Parquet</p><p id="destination"></p>
-<p class="muted">Historical downloads will be available in the next release. This preview expires in 10 minutes.</p></div>
+<p class="muted">This preview expires in 10 minutes.</p><button id="download" type="button">Download and save</button></div>
+<div id="download-status" role="status" aria-live="polite"></div>
 </section>
 <section><h2>Saved data</h2><p>Existing local data: XOM and XLE daily vendor bars, unadjusted. Prices may jump at splits.</p><button id="show-real">View existing local data</button><button class="secondary" id="empty-library">Show empty library</button><p id="library-status" role="status">Loading saved downloads…</p></section>
 <details><summary>Explore the simulated download workflow</summary><section><h2>Simulate a download</h2><p>Simulated — no provider request. No key is entered or stored.</p><button id="connect">Simulate connection</button><span id="connection" role="status">Not connected</span><form id="request"><label>Ticker <input id="ticker" required value="AAPL" maxlength="12"></label><label>Start date <input id="start" type="date" required value="2026-10-01"></label><label>End date <input id="end" type="date" required value="2026-10-31"></label><button>Review simulation</button></form><div id="summary" aria-live="polite"></div><div id="actions" hidden><button id="run">Simulate download</button><button class="secondary" id="rate">Show rate limit</button><button class="secondary" id="denial">Show access denial</button><button class="secondary" id="empty">Show empty result</button><button class="secondary" id="gap">Show missing-data result</button></div><p id="job" role="status"></p></section></details>

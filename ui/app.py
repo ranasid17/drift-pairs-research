@@ -21,6 +21,9 @@ if not __package__:
 
 from ui.jobs import JobError, JobWorker
 from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for
+from ui.connection import FixtureAdapter
+from ui.download_store import read_download, DownloadError
+from drift_data.provider.transport import Policy
 
 PILOT_ID = '2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f'
 UI_ROOT = Path(__file__).resolve().parent
@@ -307,7 +310,15 @@ class Application:
         item = re.fullmatch(r'/api/v1/jobs/([a-f0-9]{32})(?:/(cancel|resume))?', path)
         try:
             if item and method == 'GET' and item[2] is None:
-                return self.response(start, '200 OK', self.jobs.status(item[1]))
+                result = self.jobs.status(item[1])
+                if result['state'] == 'completed':
+                    manifest = read_download(self.workspace, result['dataset_id'])
+                    result['result'] = {key: manifest[key] for key in
+                                        ('ticker', 'start', 'end', 'observed_start', 'observed_end',
+                                         'row_count', 'page_fingerprints')}
+                    result['result']['location'] = str(self.workspace / 'downloads/v1/datasets' /
+                                                       result['dataset_id'] / 'bars.parquet')
+                return self.response(start, '200 OK', result)
             if item and method == 'POST' and item[2] == 'cancel':
                 self.jobs.cancel(item[1])
                 return self.response(start, '202 Accepted', self.jobs.status(item[1]))
@@ -348,6 +359,8 @@ class Application:
                 return self.error(start, '503 Service Unavailable', 'WORKER_UNAVAILABLE', 'The job service is unavailable.')
             status, message = known_errors[code]
             return self.error(start, status, code, message)
+        except DownloadError:
+            return self.error(start, '409 Conflict', 'ARTIFACT_UNAVAILABLE', 'Saved dataset failed verification.')
         return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
 
 
@@ -366,12 +379,15 @@ def main():
     if args.pilot_root and not args.pilot_root.is_dir():
         parser.error('pilot root must be an existing directory')
     try:
-        jobs = JobWorker(args.workspace_root)
+        jobs = (JobWorker(args.workspace_root, adapter=FixtureAdapter(), share_dispatch=False,
+                          policy=Policy(allowed_hosts=('api.massive.com',), requests_per_minute=1000000))
+                if args.fixture else JobWorker(args.workspace_root))
     except (OSError, ValueError, sqlite3.Error):
         print('Could not open the Drift job workspace. Check permissions and other Drift processes.', file=sys.stderr)
         return 1
     app = Application(args.workspace_root.resolve(), args.pilot_root.resolve() if args.pilot_root else None,
                       args.port, jobs=jobs, fixture=args.fixture, idle_seconds=args.fixture_idle_seconds)
+    app.job_session = app.job_inputs
     try:
         server = create_server(app, host='127.0.0.1', port=args.port, threads=4, connection_limit=32,
                                channel_timeout=15, max_request_header_size=8192, max_request_body_size=16384,

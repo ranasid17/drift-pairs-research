@@ -65,10 +65,7 @@ cancellation of active work. In-flight requests can finish at a safe boundary.
 The browser persists only the theme preference in local storage. A session
 cookie and CSRF token protect mutations. Restart requires a new key.
 
-U08 can supply the service's `job_inputs` callback as the worker session
-adapter for explicit live submissions. U07 leaves production submission disabled.
-Its test injects that callback with a synthetic worker and exercises the frozen
-request handoff. The foundation source fingerprint is unaffected by UI-only changes.
+U08 connects the session preview to the worker for explicit submissions. The foundation source fingerprint is unaffected by UI-only changes.
 
 Run the service integration checks separately from the foundation offline harness, which blocks loopback connections.
 
@@ -159,7 +156,7 @@ resume reuses the saved page chain and retries U05 publication against the same
 content-addressed dataset. The job becomes completed only after U05 returns.
 Interrupted jobs remain idle until explicitly resumed. A failed job needs a
 new submission. U06 adds the protected job endpoints to the local service.
-U07 supplies credential and preview handling. U08 will enable live submission.
+The download form now submits validated requests to the worker.
 
 The shared transport source changes the foundation acquisition fingerprint
 and provider-doctor implementation hash. Existing accepted artifacts and
@@ -173,3 +170,23 @@ exhaustion, deadline exhaustion, invalid checkpoints and a catalog failure.
 ```sh
 python -m unittest discover -s ui/tests -p test_jobs.py -v
 ```
+
+## U08 download and save
+
+Connect a Massive key in the local browser, resolve a ticker and review the
+inclusive dates. Select **Download and save**. The status shows received pages
+and rows, followed by requested and observed dates, coverage, missing sessions
+and the local Parquet path. Prices are vendor daily bars, unadjusted.
+
+For offline review use the fixture launch above, connect with `demo-connect`,
+choose NVDA and January 2–31, 2025, then select **Review request** and
+**Download and save**. The synthetic result contains 20 rows. The Parquet file
+and sanitized source pages are written below the displayed workspace path.
+Fixture data is synthetic and is not a live-provider receipt. U09 will add
+saved-data browsing and browser export. Keep the workspace private.
+
+Live acceptance requires Sid to enter his own key locally and download one
+non-pilot ticker for approximately one month. Record requested and observed
+dates, page count, row count and the local artifact location without publishing
+the key or raw private dataset. The live acceptance gate remains open until
+that check succeeds.
