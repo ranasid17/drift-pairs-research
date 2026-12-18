@@ -19,7 +19,56 @@ python ui/app.py --workspace-root "$HOME/drift-workspace" --pilot-root "$PWD"
 
 Open the printed URL. The pilot root is optional and points to a checkout containing the accepted local pilot data. With no pilot data the workspace and simulated download flow remain available. Press Ctrl-C to stop. Use `--port` to choose a different local port.
 
-The UI displays simulations. The service does not connect to a provider or accept credentials. Saved downloads are empty at this stage. `GET /health` reports liveness, `GET /api/v1/session/bootstrap` starts an anonymous browser session, `GET /api/v1/datasets` returns the empty library, and `POST /api/v1/session/disconnect` invalidates the session after origin and token verification. The pilot preview uses the fixed accepted artifact ID and accepts XOM or XLE. Choose raw or split-adjusted prices in the pilot chart. Adjusted prices use verified pilot split factors through the last saved session. Volume remains unadjusted. The adjusted view is unavailable if the required pilot files fail verification. Errors return safe JSON.
+## U07 connection and request review
+
+The launch command above opens the production connection form on loopback.
+Enter your own Massive key only in the masked browser field. Connect checks
+one AAPL reference record. A successful check establishes reference access.
+Historical entitlements depend on the plan and requested dates. The pilot
+viewer works offline. The separate simulation at the bottom uses sample data.
+
+### Offline review
+
+Use a dedicated temporary workspace from the repository root with the
+environment above. Open the URL printed by the service.
+
+```sh
+u07_workspace=$(mktemp -d /tmp/drift-u07.XXXXXX)
+python ui/app.py --workspace-root "$u07_workspace" --port 8769 --fixture
+```
+
+1. Confirm the Offline fixture banner. Try `demo-invalid` for a rejected key,
+   `demo-denied` for denied reference access, `demo-offline` for an unavailable
+   provider or `demo-limit` for a rate limit.
+2. Connect with `demo-connect`. Refresh and confirm the session stays connected.
+   Look up `spy` for an ETF or `BRK.B` for a common stock. Try `TEST` for an
+   unsupported instrument or `ZZZZ` for an unknown symbol.
+3. Enter NVDA and reverse the dates to see the validation error. Review
+   January 2–31, 2025. Verify the resolved listing, inclusive dates, daily
+   unadjusted convention and local Parquet destination.
+4. Disconnect, reconnect and restart the service. Confirm a fresh connection
+   is required after restart. Use Ctrl-C to stop it.
+5. Repeat the fixture command with `--fixture-idle-seconds 15` to observe
+   expiration after a short idle period. The production timeout is 30 minutes.
+
+The fixture accepts only synthetic keys and uses an in-memory adapter.
+An explicit production lookup uses the fixed Massive reference endpoint with
+a single attempt and a ten-second transport deadline. Each new lookup observes
+the shared workspace rate ledger and invocation lock. The last verified symbol
+is cached in the session. Default dates span 30 calendar days ending on the
+previous completed XNYS session in New York. A preview expires after ten minutes.
+The number of future historical pages is unknown until acquisition.
+
+The key is cleared from the form on submission. Only the local service holds
+the credential for the session. Disconnect and idle expiry clear it and request
+cancellation of active work. In-flight requests can finish at a safe boundary.
+The browser persists only the theme preference in local storage. A session
+cookie and CSRF token protect mutations. Restart requires a new key.
+
+U08 can supply the service's `job_inputs` callback as the worker session
+adapter for explicit live submissions. U07 leaves production submission disabled.
+Its test injects that callback with a synthetic worker and exercises the frozen
+request handoff. The foundation source fingerprint is unaffected by UI-only changes.
 
 Run the service integration checks separately from the foundation offline harness, which blocks loopback connections.
 
@@ -31,7 +80,7 @@ python -m unittest discover -s ui/tests -p test_service.py -v
 
 Install the project in the same environment with `python -m pip install --no-deps --no-build-isolation .`. `ui.provider_adapter.DailyProvider` accepts an explicit in-memory `Credential` and requires `online=True`. `DailyRequest` takes one ticker and inclusive `date` bounds. `resolve` verifies the provider reference and `fetch` returns the resolved instrument and the existing transport's complete sanitized page chain. Pass `on_page` to receive verified pages. The host is fixed to `api.massive.com`; daily aggregate requests explicitly set `adjusted=false`. Credentials are never loaded from the environment by this adapter.
 
-The reference policy accepts active US USD common stocks and ETFs with a primary exchange in XNYS, XNAS, XASE, ARCX, BATS, IEXG, or MEMX. Other exchanges are rejected pending explicit validation. It accepts ticker punctuation such as `BRK.B` and `BRK-B`. This is an adapter contract only. The web service does not dispatch provider requests.
+The reference policy accepts active US USD common stocks and ETFs with a primary exchange in XNYS, XNAS, XASE, ARCX, BATS, IEXG, or MEMX. Other exchanges are rejected pending explicit validation. It accepts ticker punctuation such as `BRK.B` and `BRK-B`. This is an adapter contract only. The web service uses reference lookups for connection and validation.
 
 Run the synthetic demonstration and adapter tests without network access. The fixtures exercise `AAPL`, `XOM`, `BRK.B`, `BRK-B`, and invalid symbols.
 
@@ -110,8 +159,7 @@ resume reuses the saved page chain and retries U05 publication against the same
 content-addressed dataset. The job becomes completed only after U05 returns.
 Interrupted jobs remain idle until explicitly resumed. A failed job needs a
 new submission. U06 adds the protected job endpoints to the local service.
-The current UI has no credential or frozen-preview source for starting live
-jobs. The release roadmap supplies those in subsequent tickets.
+U07 supplies credential and preview handling. U08 will enable live submission.
 
 The shared transport source changes the foundation acquisition fingerprint
 and provider-doctor implementation hash. Existing accepted artifacts and
