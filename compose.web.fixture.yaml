@@ -1,0 +1,4 @@
+name: drift-web-demo
+services:
+  web:
+    command: ["--port", "${DRIFT_WEB_PORT:-8765}", "--fixture", "--fixture-slow"]
