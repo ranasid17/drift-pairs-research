@@ -1,0 +1,166 @@
+"""Session-only reference checks and frozen daily previews."""
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+import json
+import math
+import secrets
+from zoneinfo import ZoneInfo
+
+import exchange_calendars
+
+from drift_data.provider.auth import Credential
+from drift_data.provider.aggregate_contract import DAILY_CONTRACT
+from drift_data.provider.dispatch import read_dispatch, record_dispatch, remaining_wait
+from drift_data.provider.doctor import atomic
+from drift_data.provider.errors import FailureCode, ProviderError
+from drift_data.provider.http import Response
+from drift_data.provider.transport import Policy
+from drift_data.storage.store import StorageError, Store
+from .jobs import JobError
+from .provider_adapter import AdapterError, AdapterCode, DailyProvider, DailyRequest
+
+EASTERN = ZoneInfo('America/New_York')
+PREVIEW_SECONDS = 600
+
+
+class InputError(Exception):
+    def __init__(self, code, message, status='422 Unprocessable Entity'):
+        super().__init__(message)
+        self.code = code
+        self.status = status
+
+
+def defaults():
+    yesterday = datetime.now(EASTERN).date() - timedelta(days=1)
+    calendar = exchange_calendars.get_calendar('XNYS')
+    last = calendar.date_to_session(yesterday.isoformat(), direction='previous').date()
+    return {'start': (last - timedelta(days=29)).isoformat(), 'end': last.isoformat()}
+
+
+def request_for(data):
+    try:
+        ticker = DailyRequest(data['ticker'], date.min, date.min).ticker
+    except AdapterError:
+        raise InputError('INVALID_TICKER', 'Enter one ticker, such as AAPL or BRK.B.') from None
+    if 'start' not in data:
+        return ticker, None
+    try:
+        start, end = (date.fromisoformat(data[key]) for key in ('start', 'end'))
+        if start.isoformat() != data['start'] or end.isoformat() != data['end']:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise InputError('INVALID_DATE', 'Enter both dates in YYYY-MM-DD format.') from None
+    if start > end:
+        raise InputError('REVERSED_DATES', 'Choose an end date on or after the start date.')
+    if end > datetime.now(EASTERN).date():
+        raise InputError('FUTURE_DATE', 'Choose today or an earlier date in New York.')
+    try:
+        return ticker, DailyRequest(ticker, start, end)
+    except AdapterError:
+        raise InputError('RANGE_TOO_LONG', 'Choose a range of five calendar years or less.') from None
+
+
+def credential_for(value):
+    try:
+        return Credential(value)
+    except ProviderError:
+        raise InputError('INVALID_KEY', 'Enter a valid Massive key without spaces.') from None
+
+
+class FixtureAdapter:
+    """Closed set of dummy keys and symbols. No HTTP fallback."""
+    def send(self, url, headers, **options):
+        key = headers['Authorization'].removeprefix('Bearer ')
+        status = {'demo-connect': 200, 'demo-denied': 403, 'demo-offline': 503,
+                  'demo-limit': 429}.get(key, 401)
+        if status != 200:
+            return Response(status, {}, b'{}')
+        ticker = url.rsplit('/', 1)[-1]
+        names = {'AAPL': 'Apple Inc.', 'NVDA': 'NVIDIA Corporation', 'SPY': 'SPDR S&P 500 ETF Trust',
+                 'BRK.B': 'Berkshire Hathaway Inc.', 'XOM': 'Exxon Mobil Corporation',
+                 'XLE': 'Energy Select Sector SPDR Fund', 'TEST': 'Unsupported sample'}
+        if ticker not in names:
+            return Response(404, {}, b'{}')
+        etf = ticker in ('SPY', 'XLE')
+        result = dict(ticker=ticker, name=names[ticker], active=True, market='stocks',
+                      locale='us', currency_name='usd', primary_exchange='ARCX' if etf else
+                      'XNAS' if ticker in ('AAPL', 'NVDA') else 'XNYS',
+                      type='ETF' if etf else 'WARRANT' if ticker == 'TEST' else 'CS')
+        return Response(200, {}, json.dumps({'status': 'OK', 'results': result}).encode())
+
+
+def reference(root, credential, ticker, fixture):
+    # One attempt. A user can retry after the shared local reservation expires.
+    policy = Policy(allowed_hosts=('api.massive.com',), max_attempts=1,
+                    max_pages=1, deadline_seconds=10, read_timeout=8)
+    provider = DailyProvider(credential, online=True, policy=policy,
+                             adapter=FixtureAdapter() if fixture else None)
+    try:
+        if fixture:
+            return provider.resolve(ticker)
+        with Store(root, lock_timeout=.15)._lock('doctor', 'invocation'):
+            wait = remaining_wait(read_dispatch(root))
+            if wait:
+                raise InputError('RATE_LIMIT', f'Try again in {math.ceil(wait)} seconds.', '429 Too Many Requests')
+            record_dispatch(root, datetime.now(timezone.utc).isoformat(), atomic)
+            return provider.resolve(ticker)
+    except AdapterError as exc:
+        if exc.code == AdapterCode.TICKER_NOT_FOUND:
+            raise InputError('TICKER_NOT_FOUND', 'Ticker not found. Check the symbol.', '404 Not Found') from None
+        if exc.code == AdapterCode.UNSUPPORTED_INSTRUMENT:
+            raise InputError('UNSUPPORTED_INSTRUMENT', 'Choose an active US-listed USD common stock or ETF.') from None
+    except ProviderError as exc:
+        if exc.code == FailureCode.AUTH:
+            raise InputError('CREDENTIAL_REJECTED', 'Key rejected. Check your key and reconnect.', '401 Unauthorized') from None
+        if exc.code in (FailureCode.ACCESS, FailureCode.ENTITLEMENT):
+            raise InputError('ACCESS_DENIED', 'Reference access denied. Check your subscription.', '403 Forbidden') from None
+        if exc.http_status == 429:
+            raise InputError('RATE_LIMIT', 'Provider rate limit reached. Try again later.', '429 Too Many Requests') from None
+    except (StorageError, OSError):
+        pass
+    raise InputError('PROVIDER_UNAVAILABLE', 'Reference check unavailable. Try again later.', '503 Service Unavailable')
+
+
+@dataclass(frozen=True)
+class Preview:
+    identifier: str
+    request: DailyRequest
+    expires: float
+    daily_contract: str = DAILY_CONTRACT
+    schema: str = 'vendor_daily_download_v1'
+
+    def response(self):
+        return dict(preview_id=self.identifier, start=self.request.start.isoformat(),
+                    end=self.request.end.isoformat(), frequency='day', adjusted=False,
+                    destination='Local workspace / downloads / v1', expires_in=PREVIEW_SECONDS)
+
+
+class Connection:
+    """One generation of an anonymous service session. Owned by the app lock."""
+    def __init__(self):
+        self.credential = None
+        self.instrument = None
+        self.preview = None
+        self.busy = False
+
+    def clear(self):
+        self.credential = self.instrument = self.preview = None
+
+    def job_inputs(self, preview_id, now):
+        if not self.credential:
+            raise JobError('CREDENTIAL_REQUIRED')
+        if preview_id is None:
+            return None, self.credential
+        if (not self.preview or self.preview.identifier != preview_id or now >= self.preview.expires
+                or self.preview.daily_contract != DAILY_CONTRACT or self.preview.schema != 'vendor_daily_download_v1'):
+            raise JobError('INVALID_PREVIEW')
+        return self.preview.request, self.credential
+
+    def finish(self, instrument, request, now):
+        self.instrument = instrument
+        result = dict(ticker=instrument.ticker, name=instrument.name, currency=instrument.currency,
+                      exchange=instrument.exchange, type='ETF' if instrument.instrument_type == 'ETF' else 'Common stock')
+        if request:
+            self.preview = Preview(secrets.token_urlsafe(32), request, now + PREVIEW_SECONDS)
+            result.update(self.preview.response())
+        return result

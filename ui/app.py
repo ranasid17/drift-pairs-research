@@ -20,6 +20,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ui.jobs import JobError, JobWorker
+from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for
 
 PILOT_ID = '2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f'
 UI_ROOT = Path(__file__).resolve().parent
@@ -43,7 +44,8 @@ def adjust_split_prices(rows, transitions):
 
 
 class Application:
-    def __init__(self, workspace, pilot_root, port, *, jobs=None, job_session=None):
+    def __init__(self, workspace, pilot_root, port, *, jobs=None, job_session=None,
+                 fixture=False, clock=time.monotonic, idle_seconds=1800):
         self.workspace = workspace
         self.pilot_root = pilot_root
         self.authority = f'127.0.0.1:{port}'
@@ -51,6 +53,57 @@ class Application:
         self.lock = threading.Lock()
         self.jobs = jobs
         self.job_session = job_session
+        self.fixture = fixture
+        self.clock = clock
+        self.idle_seconds = idle_seconds if fixture else 1800
+        self.timer = None
+        self.closed = False
+
+    def _disconnect(self):
+        if self.timer:
+            self.timer.cancel()
+            self.timer = None
+        pending = False
+        if self.session:
+            connection = self.session['connection']
+            pending = connection.busy
+            connection.clear()
+            self.session = None
+        return bool((self.jobs and self.jobs.cancel_active()) or pending)
+
+    def _expire(self):
+        if self.session and self.clock() - self.session['last'] >= self.idle_seconds:
+            self._disconnect()
+
+    def _idle_check(self):
+        with self.lock:
+            if self.timer is not threading.current_thread():
+                return
+            self._expire()
+            if self.session:
+                self._schedule_expiry()
+
+    def _schedule_expiry(self):
+        remaining = self.idle_seconds - (self.clock() - self.session['last'])
+        self.timer = threading.Timer(max(.01, remaining), self._idle_check)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            if self.timer:
+                self.timer.cancel()
+            if self.session:
+                self.session['connection'].clear()
+                self.session = None
+
+    def job_inputs(self, session_id, preview_id):
+        # U06 calls this adapter under the session lock.
+        self._expire()
+        if not self.session or self.session['id'] != session_id:
+            raise JobError('CREDENTIAL_REQUIRED')
+        return self.session['connection'].job_inputs(preview_id, self.clock())
 
     def response(self, start, status, data, headers=()):
         body = json.dumps(data).encode()
@@ -64,6 +117,8 @@ class Application:
     def __call__(self, env, start):
         try:
             return self.handle(env, start)
+        except InputError as exc:
+            return self.error(start, exc.status, exc.code, str(exc))
         except Exception:
             return self.error(start, '500 Internal Server Error', 'INTERNAL_ERROR', 'The request could not be completed.')
 
@@ -82,28 +137,32 @@ class Application:
         except Exception:
             session_id = ''
         with self.lock:
-            now = time.monotonic()
-            if self.session and now - self.session['last'] >= 1800:
-                if self.jobs:
-                    self.jobs.cancel_active()
-                self.session = None
+            if self.closed:
+                return self.error(start, '503 Service Unavailable', 'STOPPED', 'Service stopped.')
+            now = self.clock()
+            self._expire()
             valid = bool(self.session and hmac.compare_digest(session_id, self.session['id']))
-            if valid:
+            if valid and method == 'GET' and path == '/api/v1/session/bootstrap':
                 self.session['last'] = now
             if method == 'GET' and path == '/api/v1/session/bootstrap':
                 if not valid:
                     if self.session:
                         return self.error(start, '409 Conflict', 'SESSION_BUSY', 'Another session is active.')
-                    self.session = {'id': secrets.token_urlsafe(32), 'csrf': secrets.token_urlsafe(32), 'last': now}
-                return self.response(start, '200 OK', {'csrf_token': self.session['csrf']},
+                    self.session = {'id': secrets.token_urlsafe(32), 'csrf': secrets.token_urlsafe(32),
+                                    'last': now, 'connection': Connection()}
+                    self._schedule_expiry()
+                return self.response(start, '200 OK', {'csrf_token': self.session['csrf'],
+                                     'connected': bool(self.session['connection'].credential),
+                                     'fixture': self.fixture, 'idle_seconds': self.idle_seconds,
+                                     'dates': defaults()},
                                      [('Set-Cookie', f"drift_session={self.session['id']}; Path=/; HttpOnly; SameSite=Strict")])
             if method not in ('GET', 'HEAD'):
                 token = env.get('HTTP_X_CSRF_TOKEN', '')
                 if not valid or not hmac.compare_digest(token, self.session['csrf']):
                     return self.error(start, '403 Forbidden', 'INVALID_SESSION', 'Session verification failed.')
+                self.session['last'] = now
                 if method == 'POST' and path == '/api/v1/session/disconnect':
-                    disconnecting = self.jobs and self.jobs.cancel_active()
-                    self.session = None
+                    disconnecting = self._disconnect()
                     return self.response(start, '200 OK',
                                          {'state': 'disconnecting' if disconnecting else 'disconnected'},
                                          [('Set-Cookie', 'drift_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')])
@@ -111,11 +170,25 @@ class Application:
                 if not valid:
                     return self.error(start, '403 Forbidden', 'INVALID_SESSION', 'Session verification failed.')
                 return self.handle_job(env, start, method, path, session_id)
+            if method == 'GET' and path == '/api/v1/session/status':
+                if not valid:
+                    return self.error(start, '403 Forbidden', 'INVALID_SESSION', 'Reconnect to continue.')
+                connection = self.session['connection']
+                preview = connection.preview
+                return self.response(start, '200 OK', {
+                    'connected': bool(connection.credential),
+                    'idle_remaining': self.idle_seconds - (now - self.session['last']),
+                    'preview_id': preview.identifier if preview and now < preview.expires else None,
+                })
+        if method == 'POST' and path in ('/api/v1/session/connect', '/api/v1/instruments/resolve',
+                                         '/api/v1/downloads/preview'):
+            return self.onboard(env, start, path, session_id)
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
-        if path == '/':
-            data = (UI_ROOT / 'index.html').read_bytes()
-            start('200 OK', [('Content-Type', 'text/html; charset=utf-8'), ('Content-Length', str(len(data))),
+        if path in ('/', '/connection.js'):
+            name, mime = ('index.html', 'text/html') if path == '/' else ('connection.js', 'text/javascript')
+            data = (UI_ROOT / name).read_bytes()
+            start('200 OK', [('Content-Type', mime + '; charset=utf-8'), ('Content-Length', str(len(data))),
                              ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
             return [data]
         if path == '/health':
@@ -168,6 +241,68 @@ class Application:
                 return self.error(start, '404 Not Found', 'PILOT_UNAVAILABLE', 'The local pilot data is unavailable.')
         return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
 
+    def onboard(self, env, start, path, session_id):
+        connecting = path.endswith('/connect')
+        fields = {'api_key'} if connecting else {'ticker'}
+        if path.endswith('/preview'):
+            fields.update(('start', 'end'))
+        try:
+            size = int(env.get('CONTENT_LENGTH') or 0)
+            if (not 0 < size <= 2048 or env.get('QUERY_STRING')
+                    or env.get('CONTENT_TYPE') != 'application/json'):
+                raise ValueError()
+            def unique_fields(pairs):
+                if len(dict(pairs)) != len(pairs):
+                    raise ValueError()
+                return dict(pairs)
+            data = json.loads(env['wsgi.input'].read(size), object_pairs_hook=unique_fields)
+            if not isinstance(data, dict) or set(data) != fields:
+                raise ValueError()
+        except (ValueError, RecursionError):
+            raise InputError('INVALID_REQUEST', 'Check the submitted fields.', '400 Bad Request') from None
+        with self.lock:
+            self._expire()
+            if not self.session or session_id != self.session['id']:
+                raise InputError('INVALID_SESSION', 'Reconnect to continue.', '403 Forbidden')
+            connection = self.session['connection']
+            if connection.busy:
+                raise InputError('BUSY', 'A reference check is in progress.', '409 Conflict')
+            connection.preview = None
+            if connecting:
+                connection.clear()
+                credential = credential_for(data.pop('api_key'))
+                ticker, request = 'AAPL', None
+            else:
+                credential = connection.credential
+                if not credential:
+                    raise InputError('CREDENTIAL_REQUIRED', 'Connect first.', '409 Conflict')
+                ticker, request = request_for(data)
+            cached = connection.instrument
+            connection.busy = True
+        try:
+            # Disconnect and shutdown can invalidate the session during this call.
+            instrument = (cached if cached and cached.ticker == ticker else
+                          reference(self.workspace, credential, ticker, self.fixture))
+            with self.lock:
+                self._expire()
+                if not self.session or self.session['connection'] is not connection:
+                    raise InputError('INVALID_SESSION', 'Reconnect to continue.', '403 Forbidden')
+                if connecting:
+                    connection.credential = credential
+                    connection.instrument = instrument
+                    result = {'connected': True, 'access': 'limited_check'}
+                else:
+                    result = connection.finish(instrument, request, self.clock())
+                return self.response(start, '200 OK', result)
+        except InputError as exc:
+            if exc.code == 'CREDENTIAL_REJECTED':
+                with self.lock:
+                    connection.clear()
+            raise
+        finally:
+            with self.lock:
+                connection.busy = False
+
     def handle_job(self, env, start, method, path, session_id):
         item = re.fullmatch(r'/api/v1/jobs/([a-f0-9]{32})(?:/(cancel|resume))?', path)
         try:
@@ -201,6 +336,7 @@ class Application:
             known_errors = {
                 'JOB_NOT_FOUND': ('404 Not Found', 'Job not found.'),
                 'INVALID_REQUEST': ('400 Bad Request', 'Provide a valid frozen preview and idempotency key.'),
+                'INVALID_PREVIEW': ('409 Conflict', 'Review the request again.'),
                 'INVALID_JOB_KEY': ('400 Bad Request', 'Provide a valid idempotency key.'),
                 'IDEMPOTENCY_CONFLICT': ('409 Conflict', 'This submission key belongs to a different request.'),
                 'JOB_BUSY': ('409 Conflict', 'Another download is active.'),
@@ -220,7 +356,11 @@ def main():
     parser.add_argument('--workspace-root', required=True, type=Path)
     parser.add_argument('--pilot-root', type=Path, help='Repository root containing the optional pilot data')
     parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--fixture', action='store_true', help='Use offline synthetic reference responses')
+    parser.add_argument('--fixture-idle-seconds', type=int, default=1800)
     args = parser.parse_args()
+    if not 1 <= args.fixture_idle_seconds <= 1800 or (not args.fixture and args.fixture_idle_seconds != 1800):
+        parser.error('Only fixture sessions may shorten the idle timeout.')
     if not args.workspace_root.is_dir() or not 0 <= args.port <= 65535:
         parser.error('workspace root must be an existing directory and port must be between 0 and 65535')
     if args.pilot_root and not args.pilot_root.is_dir():
@@ -231,7 +371,7 @@ def main():
         print('Could not open the Drift job workspace. Check permissions and other Drift processes.', file=sys.stderr)
         return 1
     app = Application(args.workspace_root.resolve(), args.pilot_root.resolve() if args.pilot_root else None,
-                      args.port, jobs=jobs)
+                      args.port, jobs=jobs, fixture=args.fixture, idle_seconds=args.fixture_idle_seconds)
     try:
         server = create_server(app, host='127.0.0.1', port=args.port, threads=4, connection_limit=32,
                                channel_timeout=15, max_request_header_size=8192, max_request_body_size=16384,
@@ -247,6 +387,7 @@ def main():
     except KeyboardInterrupt:
         print('\nDrift stopped.', flush=True)
     finally:
+        app.close()
         try:
             server.close()
         finally:
