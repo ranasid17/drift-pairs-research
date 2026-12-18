@@ -182,11 +182,33 @@ For offline review use the fixture launch above, connect with `demo-connect`,
 choose NVDA and January 2–31, 2025, then select **Review request** and
 **Download and save**. The synthetic result contains 20 rows. The Parquet file
 and sanitized source pages are written below the displayed workspace path.
-Fixture data is synthetic and is not a live-provider receipt. U09 will add
-saved-data browsing and browser export. Keep the workspace private.
+Fixture data is synthetic and is not a live-provider receipt. Saved datasets can be reopened and exported from the library. Keep the workspace private.
 
 Live acceptance requires Sid to enter his own key locally and download one
 non-pilot ticker for approximately one month. Record requested and observed
 dates, page count, row count and the local artifact location without publishing
 the key or raw private dataset. The live acceptance gate remains open until
 that check succeeds.
+
+## U09 saved datasets
+
+Open Drift with your existing workspace root and select a ticker under Saved
+data. Search filters tickers, and More datasets pages through the catalog.
+The result shows the requested and observed ranges, coverage and missing
+sessions. The chart and OHLCV table show the same page of up to 100 rows.
+Missing sessions break the chart line. Previous and Next navigate table pages.
+Download Parquet exports the verified artifact. Data lineage includes the
+source page count, timestamp contract and Parquet SHA-256. A key is unnecessary
+for browsing after restart.
+
+To review synthetic gapped data from the repository root:
+
+```sh
+u09_workspace=$(mktemp -d /tmp/drift-u09.XXXXXX)
+PYTHONPATH=. python ui/tests/download_demo.py --workspace "$u09_workspace"
+python ui/app.py --workspace-root "$u09_workspace" --fixture --port 8769
+```
+
+Choose AAPL under Saved data. Five close values are 101 and January 8, 2025
+is missing. Compare the chart and table, download Parquet, and restart the
+service with the same workspace to reopen it. The fixture is synthetic.

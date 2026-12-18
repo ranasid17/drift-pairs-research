@@ -23,6 +23,7 @@ from ui.jobs import JobError, JobWorker
 from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for
 from ui.connection import FixtureAdapter
 from ui.download_store import read_download, DownloadError
+from ui import library
 from drift_data.provider.transport import Policy
 
 PILOT_ID = '2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f'
@@ -188,16 +189,53 @@ class Application:
             return self.onboard(env, start, path, session_id)
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
-        if path in ('/', '/connection.js'):
-            name, mime = ('index.html', 'text/html') if path == '/' else ('connection.js', 'text/javascript')
+        if path in ('/', '/connection.js', '/library.js'):
+            name, mime = ('index.html', 'text/html') if path == '/' else (path[1:], 'text/javascript')
             data = (UI_ROOT / name).read_bytes()
             start('200 OK', [('Content-Type', mime + '; charset=utf-8'), ('Content-Length', str(len(data))),
                              ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
             return [data]
         if path == '/health':
             return self.response(start, '200 OK', {'status': 'ok'})
-        if path == '/api/v1/datasets':
-            return self.response(start, '200 OK', {'items': [], 'next_cursor': None})
+        if path == '/api/v1/datasets' or path.startswith('/api/v1/datasets/'):
+            try:
+                query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
+                if path == '/api/v1/datasets':
+                    if set(query) - {'cursor', 'ticker'} or any(len(v) != 1 for v in query.values()):
+                        raise ValueError()
+                    return self.response(start, '200 OK', library.catalog(
+                        self.workspace, query.get('cursor', [None])[0],
+                        query.get('ticker', [None])[0]))
+                match = re.fullmatch(r'/api/v1/datasets/([a-f0-9]{64})(?:/(bars|parquet))?', path)
+                if not match:
+                    return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
+                dataset_id, action = match.groups()
+                if action == 'bars':
+                    if set(query) - {'offset'} or any(len(v) != 1 for v in query.values()):
+                        raise ValueError()
+                    return self.response(start, '200 OK', library.bars(
+                        self.workspace, dataset_id, int(query.get('offset', ['0'])[0])))
+                if query:
+                    raise ValueError()
+                info = library.dataset(self.workspace, dataset_id)
+                if action == 'parquet':
+                    target = self.workspace / 'downloads/v1/datasets' / dataset_id / 'bars.parquet'
+                    source = target.open('rb')
+                    start('200 OK', [('Content-Type', 'application/vnd.apache.parquet'),
+                                     ('Content-Length', str(target.stat().st_size)),
+                                     ('Content-Disposition', 'attachment; filename="drift-' + info['ticker'] + '.parquet"'),
+                                     ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
+                    def chunks():
+                        with source:
+                            yield from iter(lambda: source.read(65536), b'')
+                    return env['wsgi.file_wrapper'](source, 65536) if 'wsgi.file_wrapper' in env else chunks()
+                return self.response(start, '200 OK', info)
+            except library.DatasetNotFound:
+                return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
+            except (DownloadError, OSError):
+                return self.error(start, '409 Conflict', 'ARTIFACT_INVALID', 'Dataset is unavailable or failed verification.')
+            except ValueError:
+                return self.error(start, '400 Bad Request', 'INVALID_REQUEST', 'Invalid library request.')
         if path == f'/api/v1/pilot/{PILOT_ID}/bars':
             query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
             if set(query) - {'symbol', 'basis'} or query.get('symbol') not in (['XOM'], ['XLE']) or query.get('basis', ['raw']) not in (['raw'], ['split']):

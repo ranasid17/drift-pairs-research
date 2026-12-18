@@ -230,19 +230,27 @@ def verify_download(path):
         if path.is_symlink() or any((path / name).is_symlink() for name in ('manifest.json', 'bars.parquet', 'coverage.json', 'pages')):
             raise DownloadError('Artifact integrity failure.')
         manifest = json.loads((path / 'manifest.json').read_bytes())
-        if (digest((path / 'bars.parquet').read_bytes()) != manifest['parquet_hash']
+        if (_file_digest(path / 'bars.parquet') != manifest['parquet_hash']
                 or digest((path / 'coverage.json').read_bytes()) != manifest['coverage_hash']):
             raise DownloadError('Artifact integrity failure.')
         for index, expected in enumerate(manifest['raw_hashes'], 1):
             page = path / 'pages' / f'{index:04d}.json'
             if page.is_symlink() or digest(page.read_bytes()) != expected:
                 raise DownloadError('Artifact integrity failure.')
-        table = pq.read_table(path / 'bars.parquet')
-        if table.schema != SCHEMA or table.num_rows != manifest['row_count']:
+        parquet = pq.ParquetFile(path / 'bars.parquet')
+        if parquet.schema_arrow != SCHEMA or parquet.metadata.num_rows != manifest['row_count']:
             raise DownloadError('Artifact schema failure.')
         return manifest
     except (OSError, KeyError, ValueError, TypeError, pa.ArrowException):
         raise DownloadError('Artifact verification failed.') from None
+
+
+def _file_digest(path):
+    value = hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            value.update(block)
+    return value.hexdigest()
 
 
 def read_download(root, identifier):

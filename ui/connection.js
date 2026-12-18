@@ -194,6 +194,7 @@
           '. ' + result.row_count + ' rows across ' + result.page_fingerprints.length + ' pages. Coverage: ' +
           coverage.outcome + '. Missing sessions: ' + missing + '. Parquet: ' + result.location;
         $('download').disabled = false;
+        window.dispatchEvent(new Event('drift-dataset-saved'));
         jobId = null;
         sessionStorage.removeItem('drift-active-job');
         submissionKey = crypto.randomUUID();

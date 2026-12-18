@@ -1,0 +1,71 @@
+"""Catalog and service checks for saved daily downloads."""
+from datetime import date, datetime
+from io import BytesIO
+from pathlib import Path
+import hashlib
+import json
+import tempfile
+import unittest
+from zoneinfo import ZoneInfo
+import exchange_calendars
+from test_provider_adapter import ProviderTests, reference, response, module
+from test_download_store import result_fixture
+from ui import library
+from ui.app import Application
+from ui.download_store import publish_download, DownloadError
+
+
+class LibraryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.app = Application(self.root, None, 8765)
+        self.addCleanup(self.app.close)
+
+    def request(self, path):
+        headers = []
+        env = {'HTTP_HOST': '127.0.0.1:8765', 'REQUEST_METHOD': 'GET', 'PATH_INFO': path.split('?')[0],
+               'QUERY_STRING': path.partition('?')[2], 'wsgi.input': BytesIO()}
+        body = b''.join(self.app(env, lambda status, values: headers.extend((status, dict(values)))))
+        return int(headers[0][:3]), headers[1], body
+
+    def test_empty_missing_corrupt_and_export(self):
+        self.assertEqual(library.catalog(self.root)['items'], [])
+        dataset_id, coverage = publish_download(self.root, result_fixture())
+        self.assertEqual(coverage['missing_sessions'], ['2025-01-08'])
+        self.assertEqual(len(library.bars(self.root, dataset_id)['items']), 5)
+        self.assertEqual(library.catalog(self.root, ticker='AAPL')['items'][0]['id'], dataset_id)
+        self.assertEqual(library.catalog(self.root, ticker='ZZZ')['items'], [])
+        status, headers, data = self.request('/api/v1/datasets/' + dataset_id + '/parquet')
+        self.assertEqual(status, 200)
+        self.assertEqual(hashlib.sha256(data).hexdigest(), library.dataset(self.root, dataset_id)['parquet_hash'])
+        self.assertIn('attachment', headers['Content-Disposition'])
+        self.assertEqual(self.request('/api/v1/datasets/' + 'a'*64)[0], 404)
+        self.assertEqual(self.request('/api/v1/datasets/../../etc/passwd')[0], 404)
+        path = self.root / 'downloads/v1/datasets' / dataset_id / 'bars.parquet'
+        path.write_bytes(b'broken')
+        self.assertEqual(self.request('/api/v1/datasets/' + dataset_id + '/bars')[0], 409)
+        self.assertTrue(library.catalog(self.root)['items'][0]['unavailable'])
+
+    def test_empty_result(self):
+        dataset_id, _ = publish_download(self.root, result_fixture([]))
+        self.assertEqual(library.dataset(self.root, dataset_id)['coverage']['outcome'], 'empty')
+        self.assertEqual(library.bars(self.root, dataset_id), {'items': [], 'next_offset': None})
+
+    def test_pagination_is_bounded_and_exact(self):
+        calendar = exchange_calendars.get_calendar('XNYS', start='2025-01-01', end='2025-07-01')
+        sessions = calendar.sessions_in_range('2025-01-02', '2025-06-30')
+        rows = [{'t': int(datetime.combine(x.date(), datetime.min.time(), ZoneInfo('America/New_York')).timestamp()*1000),
+                 'o': 100, 'h': 103, 'l': 99, 'c': 101, 'v': 1200} for x in sessions]
+        client, _ = ProviderTests().client([reference(), response({'status':'OK', 'ticker':'AAPL', 'adjusted':False, 'results':rows})])
+        result = client.fetch(module.DailyRequest('AAPL', date(2025,1,2), date(2025,6,30)))
+        dataset_id, _ = publish_download(self.root, result)
+        first = library.bars(self.root, dataset_id)
+        second = library.bars(self.root, dataset_id, first['next_offset'])
+        self.assertEqual(len(first['items']), 100)
+        self.assertEqual(len(first['items']) + len(second['items']), len(rows))
+        self.assertEqual(first['items'][-1]['session_date'] < second['items'][0]['session_date'], True)
+        self.assertEqual(self.request('/api/v1/datasets/' + dataset_id + '/bars?offset=-1')[0], 400)
+
+if __name__ == '__main__': unittest.main()
