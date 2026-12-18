@@ -39,6 +39,9 @@ section p:empty{display:none}
 .problem{color:#ac2626;font-weight:550;margin:1rem 0 0}
 :root[data-theme="dark"] .problem{color:#ffb5ae}
 :root[data-theme="dark"] button:not(.secondary){color:#102621;background:#89e6bb}
+#activity{overflow-wrap:anywhere;border-left:4px solid var(--chart-line)}
+#recovery article{border-top:1px solid #91a6a0;padding-top:.6rem;margin-top:.8rem}
+#recovery article p{margin:.35rem 0}
 button:disabled{cursor:wait;opacity:.72}
 [hidden]{display:none!important}
 summary{cursor:pointer;padding:.75rem 0}
@@ -66,6 +69,18 @@ header select{padding:.4rem} .controls label{flex-basis:100%}
 <button id="disconnect" class="secondary" hidden>Disconnect</button>
 <p id="auth-error" class="problem" role="alert" tabindex="-1"></p>
 </section>
+<section id="activity" hidden>
+<h2 id="activity-title">Download progress</h2>
+<p id="active-request"></p>
+<p id="download-status" role="status"></p>
+<button id="cancel" class="secondary" hidden>Cancel download</button>
+</section>
+<section id="recovery" hidden>
+<h2>Interrupted downloads</h2>
+<p>The service stopped before these jobs finished. Resume checks saved pages and continues the original request. Nothing starts automatically.</p>
+<p class="muted">To change the ticker or dates, review a new request below.</p>
+<div id="interrupted"></div>
+</section>
 <section id="builder" hidden>
 <h2>Daily price history</h2>
 <p class="muted">Choose one US stock or ETF and up to five years of daily bars. Both dates are included.</p>
@@ -81,7 +96,6 @@ header select{padding:.4rem} .controls label{flex-basis:100%}
 <div id="review" hidden tabindex="-1"><h3>Request preview</h3><p id="period"></p>
 <p>Vendor daily bars, unadjusted · Parquet</p><p id="destination"></p>
 <p class="muted">This preview expires in 10 minutes.</p><button id="download" type="button">Download and save</button></div>
-<div id="download-status" role="status" aria-live="polite"></div>
 </section>
 <section><h2>Saved data</h2><p>Vendor daily bars, unadjusted. Prices can jump at splits.</p>
 <label>Filter by ticker <input id="library-filter" maxlength="16" autocomplete="off"></label><button id="library-search" class="secondary">Search</button>

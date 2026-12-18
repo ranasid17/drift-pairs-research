@@ -179,14 +179,21 @@ class JobWorker:
             self._start(job_id, credential, request, None, ())
             return job_id
 
-    def _checkpoint(self, db, row):
-        job_id = row['id']
+    def _frozen_request(self, row):
         try:
             descriptor = _unseal(row['descriptor'])
             request = DailyRequest(descriptor['ticker'], date.fromisoformat(descriptor['start']),
                                    date.fromisoformat(descriptor['end']))
             if descriptor != self._request_descriptor(request):
                 raise ValueError('checkpoint version')
+            return request
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, RecursionError):
+            raise JobError('CHECKPOINT_INVALID') from None
+
+    def _checkpoint(self, db, row):
+        job_id = row['id']
+        request = self._frozen_request(row)
+        try:
             binding = [job_id, digest(row['descriptor'])]
             instrument = None
             if row['instrument'] is not None:
@@ -214,7 +221,7 @@ class JobWorker:
                     or (pages and instrument is None)):
                 raise ValueError('checkpoint progress')
             return request, instrument, tuple(pages)
-        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError, RecursionError):
             raise JobError('CHECKPOINT_INVALID') from None
 
     def resume(self, job_id, credential):
@@ -241,11 +248,27 @@ class JobWorker:
             self.thread = None
             raise JobError('WORKER_UNAVAILABLE') from None
 
+    def pending(self):
+        # Discovery reads only request metadata. Verify pages under the worker lock on resume.
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM jobs WHERE state IN (?,?,?,?,?) ORDER BY rowid DESC",
+                              (*ACTIVE, 'interrupted'))
+            return [self._summary(row) for row in rows]
+
+    def _summary(self, row):
+        try:
+            request = self._frozen_request(row)
+            details = {'ticker': request.ticker, 'start': request.start.isoformat(),
+                       'end': request.end.isoformat()}
+        except JobError:
+            details = None
+        return {'job_id': row['id'], 'state': row['state'], 'completed_pages': row['pages'],
+                'observed_rows': row['rows'], 'request': details, 'publishing': bool(row['publishing'])}
+
     def status(self, job_id):
         with self._db() as db:
             row = self._row(db, job_id)
-            return {'job_id': row['id'], 'state': row['state'], 'completed_pages': row['pages'],
-                    'observed_rows': row['rows'], 'requests_reserved': row['attempts'],
+            return {**self._summary(row), 'requests_reserved': row['attempts'],
                     'retry_after_seconds': (None if row['retry_until'] is None else
                                             math.ceil(max(0, row['retry_until'] - time.time()))),
                     'error': row['error'], 'dataset_id': row['dataset'],

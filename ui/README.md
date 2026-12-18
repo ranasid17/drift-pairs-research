@@ -212,3 +212,39 @@ python ui/app.py --workspace-root "$u09_workspace" --fixture --port 8769
 Choose AAPL under Saved data. Five close values are 101 and January 8, 2025
 is missing. Compare the chart and table, download Parquet, and restart the
 service with the same workspace to reopen it. The fixture is synthetic.
+
+## U10 cancellation and recovery
+
+Use a dedicated synthetic workspace. Keep the same shell and workspace for the restart.
+
+```sh
+u10_workspace=$(mktemp -d /tmp/drift-u10.XXXXXX)
+python ui/app.py --fixture --fixture-slow --workspace-root "$u10_workspace" --port 8769
+```
+
+1. Open http://127.0.0.1:8769 and connect with `demo-connect`. Review and
+   download SPY for January 2–31, 2025. Reload during the 15-second rate
+   limit. Check progress, search Saved data, then cancel.
+2. Download NVDA for the same dates. Cancel during the six-second second
+   page. Cancellation stays pending until the request finishes. Disconnect
+   also requests cancellation. Neither action removes prior results. Once
+   saving begins, cancellation is unavailable.
+3. Start NVDA again. After one page, press Ctrl-C and wait for shutdown.
+   Repeat just the Python command and reload. Select **Connect to resume**,
+   enter `demo-connect`, then **Resume**. Check for 20 rows across two pages
+   and one saved dataset. Editing the form only affects new requests.
+   If verification fails, review a new request instead.
+
+For an automated run, use Node.js, Chrome and Playwright Core in addition
+to the UI environment. From the repository root, with that environment active:
+
+```sh
+tools=$(mktemp -d /tmp/drift-browser.XXXXXX)
+npm install --prefix "$tools" --ignore-scripts playwright-core@1.66.1
+NODE_PATH="$tools/node_modules" node ui/tests/recovery.cjs
+```
+
+The script starts its own fixture on loopback, kills and restarts the process,
+checks Parquet dates and catalog entries, then tests an orderly shutdown and
+a corrupted checkpoint in its temporary workspace. Set `SCREENSHOTS` to an
+output directory to capture the three review states. No live key is needed.
