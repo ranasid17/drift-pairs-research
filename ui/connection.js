@@ -68,6 +68,8 @@
 
   async function bootstrap(expired = false) {
     const current = ++revision;
+    ++generation;
+    clearTimeout(pollTimer);
     try {
       const info = await api('session/bootstrap');
       if (current !== revision) return;
@@ -80,8 +82,7 @@
       $('auth-error').textContent = expired && !info.connected ? 'Session expired. Connect again to continue.' : '';
       present(info.connected);
       if (info.connected) armExpiry();
-      jobId = sessionStorage.getItem('drift-active-job');
-      if (jobId) pollJob();
+      await discover();
     } catch {
       $('state').textContent = 'Unavailable';
       problem('auth-error', 'Session unavailable. Check for another active browser session and reload.');
@@ -106,7 +107,9 @@
       if (current !== revision) return;
       present(true);
       armExpiry();
-      ticker.focus();
+      renderRecovery();
+      (resumeTarget && $(resumeTarget) || ticker).focus();
+      resumeTarget = null;
     } catch (error) {
       if (current !== revision) return;
       if (error?.code === 'INVALID_SESSION') return bootstrap(true);
@@ -180,56 +183,171 @@
     deadline_exceeded: 'The download exceeded its time limit. Try again later.',
     publication_failed: 'The data could not be saved. Check workspace permissions.'
   };
+  let generation = 0, interrupted = [], resumeTarget;
+
+  function describe({request}) {
+    return request ? request.ticker + ' · ' + request.start + ' through ' + request.end +
+      ' · Daily, unadjusted' : 'Original request unavailable';
+  }
+
+  function progress({completed_pages: pages, observed_rows: rows}) {
+    return pages + (pages === 1 ? ' page' : ' pages') + ' received · ' + rows + (rows === 1 ? ' row' : ' rows');
+  }
+
+  function renderRecovery() {
+    $('recovery').hidden = !interrupted.length;
+    $('interrupted').replaceChildren();
+    for (const item of interrupted) {
+      const card = document.createElement('article');
+      const title = document.createElement('strong');
+      title.textContent = describe(item);
+      const detail = document.createElement('p');
+      detail.className = 'muted';
+      detail.textContent = progress(item) + ' · Job ' + item.job_id.slice(0, 8);
+      const action = document.createElement('button');
+      action.id = 'resume-' + item.job_id;
+      action.disabled = $('download').disabled;
+      if (!item.request || item.invalid) {
+        detail.textContent += ' · Checkpoint verification failed. Start a new request.';
+        action.textContent = 'New request';
+        action.onclick = () => ($('builder').hidden ? key : ticker).focus();
+      } else {
+        action.textContent = $('builder').hidden ? 'Connect to resume' : 'Resume';
+        action.onclick = () => {
+          if ($('builder').hidden) {
+            resumeTarget = action.id;
+            $('notice').textContent = 'Enter your key to reconnect, then select Resume.' +
+              (session.fixture ? ' Use demo-connect.' : '');
+            key.focus();
+          } else startJob(item);
+        };
+      }
+      card.append(title, detail, action);
+      $('interrupted').append(card);
+    }
+  }
+
+  function busy(value) {
+    $('download').disabled = value;
+    renderRecovery();
+  }
+
+  function activity(title, message, request = '', cancellable = false) {
+    $('cancel').hidden = !cancellable;
+    $('activity').hidden = false;
+    $('activity-title').textContent = title;
+    $('active-request').textContent = request;
+    $('download-status').textContent = message;
+  }
+
+  async function discover() {
+    const current = ++generation;
+    clearTimeout(pollTimer);
+    try {
+      const {items} = await api('jobs');
+      if (current !== generation) return;
+      interrupted = items.filter(item => item.state === 'interrupted');
+      if (interrupted.some(item => item.job_id === jobId)) {
+        jobId = null;
+        $('activity').hidden = true;
+      }
+      jobId = items.find(item => item.state !== 'interrupted')?.job_id || jobId;
+      busy(!!jobId);
+      if (jobId) pollJob();
+    } catch {
+      if (current === generation) activity('Downloads unavailable', 'Reload to check unfinished downloads.');
+    }
+  }
+
   async function pollJob() {
-    if (!jobId) return;
+    const current = ++generation;
+    clearTimeout(pollTimer);
     try {
       const status = await api('jobs/' + jobId);
-      const progress = status.completed_pages + ' pages received · ' + status.observed_rows + ' rows';
+      if (current !== generation) return;
       if (status.state === 'completed') {
         const result = status.result, coverage = status.coverage;
         const missing = coverage.missing_sessions.length ? coverage.missing_sessions.join(', ') : 'None';
-        $('download-status').textContent =
-          'Saved ' + result.ticker + '. Requested ' + result.start + ' through ' + result.end +
-          '. Observed ' + (result.observed_start || 'no rows') + (result.observed_end ? ' through ' + result.observed_end : '') +
+        activity('Download saved', 'Observed ' + (result.observed_start || 'no rows') +
+          (result.observed_end ? ' through ' + result.observed_end : '') +
           '. ' + result.row_count + ' rows across ' + result.page_fingerprints.length + ' pages. Coverage: ' +
-          coverage.outcome + '. Missing sessions: ' + missing + '. Parquet: ' + result.location;
-        $('download').disabled = false;
+          coverage.outcome + '. Missing sessions: ' + missing + '. Parquet: ' + result.location, describe(status));
         window.dispatchEvent(new Event('drift-dataset-saved'));
+      } else if (status.state === 'cancelled' || status.state === 'failed') {
+        activity(status.state === 'cancelled' ? 'Download cancelled' : 'Download failed',
+          progress(status) + '. ' + (status.state === 'cancelled' ? 'No dataset was published.' :
+            errors[status.error] || 'Review a new request and try again.'), describe(status));
+      } else if (status.state === 'interrupted') {
         jobId = null;
-        sessionStorage.removeItem('drift-active-job');
-        submissionKey = crypto.randomUUID();
-      } else if (['failed', 'cancelled', 'interrupted'].includes(status.state)) {
-        $('download-status').textContent = errors[status.error] ||
-          'Download ' + status.state + '. Review the request and try again.';
-        $('download').disabled = false;
-        jobId = null;
-        sessionStorage.removeItem('drift-active-job');
-        submissionKey = crypto.randomUUID();
+        $('activity').hidden = true;
+        return discover();
       } else {
-        $('download-status').textContent = status.state === 'waiting_for_rate_limit'
-          ? 'Waiting for the provider · retry in ' + status.retry_after_seconds + ' seconds · ' + progress
-          : 'Downloading · ' + progress;
+        const pending = status.state === 'cancel_requested';
+        const waiting = status.state === 'waiting_for_rate_limit';
+        const title = pending ? 'Cancellation pending' : status.publishing ? 'Saving dataset' :
+          waiting ? 'Waiting for the provider' : 'Downloading';
+        const note = pending ? ' · Stopping when the in-flight request finishes.' :
+          waiting ? ' · Retry in ' + status.retry_after_seconds + ' seconds' : '';
+        activity(title, progress(status) + note, describe(status), !pending && !status.publishing);
+        $('cancel').disabled = false;
         pollTimer = setTimeout(pollJob, 1000);
+        return;
       }
+      jobId = null;
+      submissionKey = crypto.randomUUID();
+      busy(false);
     } catch (error) {
-      $('download-status').textContent = error?.message || 'Could not check download status. Reload and try again.';
-      $('download').disabled = false;
+      if (current !== generation) return;
+      if (error?.code === 'INVALID_SESSION') return bootstrap(true);
+      activity('Status unavailable', error?.code ? error.message : 'Restart the service and reload to check progress.');
+      busy(false);
     }
   }
-  $('download').onclick = async () => {
-    if (!previewId || $('download').disabled) return;
-    $('download').disabled = true;
-    $('download-status').textContent = 'Starting download…';
+
+  $('cancel').onclick = async () => {
+    const current = ++generation;
+    clearTimeout(pollTimer);
+    $('cancel').disabled = true;
     try {
-      const result = await api('jobs', {preview_id: previewId, idempotency_key: submissionKey});
-      jobId = result.job_id;
-      sessionStorage.setItem('drift-active-job', jobId);
-      await pollJob();
+      await api('jobs/' + jobId + '/cancel', {});
     } catch (error) {
-      $('download-status').textContent = error?.message || 'Could not start download. Try again.';
-      $('download').disabled = false;
+      if (current !== generation) return;
+      if (error?.code === 'INVALID_SESSION') return bootstrap(true);
+      if (error?.code !== 'INVALID_JOB_STATE') {
+        activity('Cancellation unconfirmed', 'Reload to check whether the download is still running.');
+        return;
+      }
     }
+    if (current === generation) pollJob();
   };
+
+  async function startJob(item) {
+    if ($('download').disabled || (!item && !previewId)) return;
+    const current = ++generation;
+    busy(true);
+    activity(item ? 'Verifying saved pages' : 'Starting download', '', item ? describe(item) : '');
+    $('activity').scrollIntoView({block: 'nearest'});
+    try {
+      const result = item ? await api('jobs/' + item.job_id + '/resume', {}) :
+        await api('jobs', {preview_id: previewId, idempotency_key: submissionKey});
+      if (current !== generation) return;
+      jobId = result.job_id;
+      interrupted = interrupted.filter(job => job.job_id !== jobId);
+      renderRecovery();
+      pollJob();
+    } catch (error) {
+      if (current !== generation) return;
+      if (item && error?.code === 'CHECKPOINT_INVALID') item.invalid = true;
+      busy(false);
+      if (['INVALID_SESSION', 'CREDENTIAL_REQUIRED'].includes(error?.code)) {
+        $('activity').hidden = true;
+        return bootstrap(true);
+      }
+      activity('Could not start download', error?.code ? error.message : 'Reload to check the download.');
+      if (['INVALID_JOB_STATE', 'JOB_BUSY'].includes(error?.code)) discover();
+    }
+  }
+  $('download').onclick = () => startJob();
   $('resolve').onclick = () => lookup(false);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !$('builder').hidden) checkSession();

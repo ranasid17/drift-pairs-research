@@ -146,6 +146,10 @@ class JobTests(unittest.TestCase):
         job = worker.submit(REQUEST, 'fixture-resume-token', CREDENTIAL)
         self.assertEqual(worker.status(job)['state'], 'interrupted')
         self.assertEqual(worker.status(job)['completed_pages'], 1)
+        self.assertEqual(worker.pending(), [{
+            'job_id': job, 'state': 'interrupted', 'completed_pages': 1, 'observed_rows': 1,
+            'publishing': False, 'request': {'ticker': 'AAPL', 'start': '2025-01-02', 'end': '2025-01-06'}
+        }])
         self.assertEqual(adapter.urls, [])
         with self.assertRaisesRegex(JobError, 'CREDENTIAL_REQUIRED'):
             worker.resume(job, None)
@@ -178,6 +182,7 @@ class JobTests(unittest.TestCase):
             db.execute('INSERT INTO pages VALUES (?,?,?)', (job, 1, item))
             incompatible = _sealed(dict(_unseal(original), version=999))
             db.execute('UPDATE jobs SET descriptor=? WHERE id=?', (incompatible, job))
+        self.assertIsNone(worker.pending()[0]['request'])
         with self.assertRaisesRegex(JobError, 'CHECKPOINT_INVALID'):
             worker.resume(job, CREDENTIAL)
         self.assertEqual(worker.adapter.urls, [])
@@ -254,6 +259,8 @@ class JobTests(unittest.TestCase):
             job = payload['job_id']
             self.assertTrue(adapter.entered.wait(5))
             call('/session/bootstrap', cookie=cookie)
+            self.assertEqual(call('/jobs')[0], '403 Forbidden')
+            self.assertEqual(call('/jobs', cookie=cookie)[2]['items'][0]['job_id'], job)
             self.assertEqual(call('/jobs/' + job)[0], '403 Forbidden')
             self.assertEqual(call('/jobs/' + job, cookie=cookie)[2]['state'], 'running')
             call('/session/disconnect', method='POST', cookie=cookie, csrf=csrf)

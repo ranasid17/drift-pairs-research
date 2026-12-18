@@ -347,6 +347,8 @@ class Application:
     def handle_job(self, env, start, method, path, session_id):
         item = re.fullmatch(r'/api/v1/jobs/([a-f0-9]{32})(?:/(cancel|resume))?', path)
         try:
+            if path == '/api/v1/jobs' and method == 'GET':
+                return self.response(start, '200 OK', {'items': self.jobs.pending()})
             if item and method == 'GET' and item[2] is None:
                 result = self.jobs.status(item[1])
                 if result['state'] == 'completed':
@@ -408,8 +410,11 @@ def main():
     parser.add_argument('--pilot-root', type=Path, help='Repository root containing the optional pilot data')
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--fixture', action='store_true', help='Use offline synthetic reference responses')
+    parser.add_argument('--fixture-slow', action='store_true', help='Simulate delayed pagination and SPY rate limits')
     parser.add_argument('--fixture-idle-seconds', type=int, default=1800)
     args = parser.parse_args()
+    if args.fixture_slow and not args.fixture:
+        parser.error('--fixture-slow requires --fixture')
     if not 1 <= args.fixture_idle_seconds <= 1800 or (not args.fixture and args.fixture_idle_seconds != 1800):
         parser.error('Only fixture sessions may shorten the idle timeout.')
     if not args.workspace_root.is_dir() or not 0 <= args.port <= 65535:
@@ -417,7 +422,7 @@ def main():
     if args.pilot_root and not args.pilot_root.is_dir():
         parser.error('pilot root must be an existing directory')
     try:
-        jobs = (JobWorker(args.workspace_root, adapter=FixtureAdapter(), share_dispatch=False,
+        jobs = (JobWorker(args.workspace_root, adapter=FixtureAdapter(slow=args.fixture_slow), share_dispatch=False,
                           policy=Policy(allowed_hosts=('api.massive.com',), requests_per_minute=1000000))
                 if args.fixture else JobWorker(args.workspace_root))
     except (OSError, ValueError, sqlite3.Error):

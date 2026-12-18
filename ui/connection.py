@@ -4,8 +4,9 @@ from datetime import date, datetime, timedelta, timezone
 import json
 import math
 import secrets
+import time
 from zoneinfo import ZoneInfo
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import exchange_calendars
 
@@ -70,6 +71,10 @@ def credential_for(value):
 
 class FixtureAdapter:
     """Closed set of dummy keys and symbols. No HTTP fallback."""
+    def __init__(self, *, slow=False):
+        self.slow = slow
+        self.rate_limited = False
+
     def send(self, url, headers, **options):
         key = headers['Authorization'].removeprefix('Bearer ')
         status = {'demo-connect': 200, 'demo-denied': 403, 'demo-offline': 503,
@@ -90,8 +95,19 @@ class FixtureAdapter:
                                          datetime.min.time(), EASTERN) + timedelta(hours=hour)
                 rows.append({'t': int(stamp.timestamp()*1000), 'o': 100, 'h': 103,
                              'l': 99, 'c': 101, 'v': 1200})
-            return Response(200, {}, json.dumps({'status': 'OK', 'ticker': ticker,
-                                                   'adjusted': False, 'results': rows}).encode())
+            payload = {'status': 'OK', 'ticker': ticker, 'adjusted': False, 'results': rows}
+            if self.slow and len(rows) > 1:
+                if parse_qs(urlsplit(url).query).get('cursor') == ['second']:
+                    if ticker == 'SPY' and not self.rate_limited:
+                        self.rate_limited = True
+                        return Response(429, {'Retry-After': '15'}, b'{}')
+                    time.sleep(6)
+                    payload['results'] = rows[1:]
+                else:
+                    self.rate_limited = False
+                    payload['results'] = rows[:1]
+                    payload['next_url'] = urlsplit(url)._replace(query='cursor=second').geturl()
+            return Response(200, {}, json.dumps(payload).encode())
         ticker = url.rsplit('/', 1)[-1]
         names = {'AAPL': 'Apple Inc.', 'NVDA': 'NVIDIA Corporation', 'SPY': 'SPDR S&P 500 ETF Trust',
                  'BRK.B': 'Berkshire Hathaway Inc.', 'XOM': 'Exxon Mobil Corporation',
