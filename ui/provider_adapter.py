@@ -124,14 +124,14 @@ class _TickerTransport(Transport):
                         raise AdapterError(AdapterCode.SYMBOL_MISMATCH)
         return super()._envelope(payload, path, self.bound_symbol)
 
-    def fetch_bound(self, path, surrogate_path, symbol, query='', *, on_page=None):
+    def fetch_bound(self, path, surrogate_path, symbol, query='', *, on_page=None, resume_pages=()):
         if not self._online:
             raise ProviderError(FailureCode.OFFLINE)
         with self._lock:
             self.bound_path, self.validation_path, self.bound_symbol = path, surrogate_path, symbol
             try:
                 url = 'https://api.massive.com' + path + query
-                return self._fetch(url, on_page=on_page)
+                return self._fetch(url, on_page=on_page, resume_pages=resume_pages)
             finally:
                 self.bound_path = self.validation_path = self.bound_symbol = None
 
@@ -170,10 +170,15 @@ class DailyProvider:
             raise AdapterError(AdapterCode.UNSUPPORTED_INSTRUMENT)
         return Instrument(result['ticker'], name, result['type'], 'USD', exchange)
 
-    def fetch(self, request, *, on_page=None):
+    def fetch(self, request, *, on_page=None, on_instrument=None, instrument=None, resume_pages=()):
         if not isinstance(request, DailyRequest):
             raise AdapterError(AdapterCode.INVALID_REQUEST)
-        instrument = self.resolve(request.ticker)
+        if instrument is None:
+            instrument = self.resolve(request.ticker)
+            if on_instrument is not None:
+                on_instrument(instrument)
+        if instrument.ticker != request.ticker:
+            raise AdapterError(AdapterCode.SYMBOL_MISMATCH)
         ticker = quote(instrument.ticker, safe='')
         suffix = f'/range/1/day/{request.start.isoformat()}/{request.end.isoformat()}'
         path = '/v2/aggs/ticker/' + ticker + suffix
@@ -196,5 +201,6 @@ class DailyProvider:
             if on_page is not None:
                 on_page(page)
         chain = self._transport.fetch_bound(path, surrogate, instrument.ticker,
-                                           '?adjusted=false&sort=asc&limit=50000', on_page=checked_page)
+                                           '?adjusted=false&sort=asc&limit=50000', on_page=checked_page,
+                                           resume_pages=resume_pages)
         return DailyResult(instrument, request, chain)
