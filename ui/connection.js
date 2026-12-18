@@ -1,7 +1,7 @@
 (() => {
   const key = $('key');
   const ticker = $('symbol-input');
-  let session, revision = 0, expiry, previewExpiry, previewId;
+  let session, revision = 0, expiry, previewExpiry, previewId, jobId, submissionKey, pollTimer;
 
   function clearReview() {
     clearTimeout(previewExpiry);
@@ -80,6 +80,8 @@
       $('auth-error').textContent = expired && !info.connected ? 'Session expired. Connect again to continue.' : '';
       present(info.connected);
       if (info.connected) armExpiry();
+      jobId = sessionStorage.getItem('drift-active-job');
+      if (jobId) pollJob();
     } catch {
       $('state').textContent = 'Unavailable';
       problem('auth-error', 'Session unavailable. Check for another active browser session and reload.');
@@ -152,6 +154,7 @@
       $('instrument').textContent = [result.ticker, result.name, result.type, result.exchange, result.currency].join(' · ');
       if (preview) {
         previewId = result.preview_id;
+        submissionKey = crypto.randomUUID();
         $('period').textContent = result.ticker + ' · ' + result.start + ' through ' + result.end;
         $('destination').textContent = 'Destination · ' + result.destination;
         $('review').hidden = false;
@@ -167,6 +170,65 @@
       $('resolve').disabled = $('preview').disabled = false;
     }
   }
+  const errors = {
+    access_denied_unknown: 'Access denied. Check your subscription and requested dates.',
+    entitlement_denied: 'Your subscription does not permit this request.',
+    authentication_failed: 'The provider rejected the key. Reconnect and try again.',
+    invalid_response: 'The provider returned invalid data. Try again later.',
+    pagination_cycle: 'The provider returned an incomplete page chain. Try again later.',
+    retry_exhausted: 'Provider retries were exhausted. Try again later.',
+    deadline_exceeded: 'The download exceeded its time limit. Try again later.',
+    publication_failed: 'The data could not be saved. Check workspace permissions.'
+  };
+  async function pollJob() {
+    if (!jobId) return;
+    try {
+      const status = await api('jobs/' + jobId);
+      const progress = status.completed_pages + ' pages received · ' + status.observed_rows + ' rows';
+      if (status.state === 'completed') {
+        const result = status.result, coverage = status.coverage;
+        const missing = coverage.missing_sessions.length ? coverage.missing_sessions.join(', ') : 'None';
+        $('download-status').textContent =
+          'Saved ' + result.ticker + '. Requested ' + result.start + ' through ' + result.end +
+          '. Observed ' + (result.observed_start || 'no rows') + (result.observed_end ? ' through ' + result.observed_end : '') +
+          '. ' + result.row_count + ' rows across ' + result.page_fingerprints.length + ' pages. Coverage: ' +
+          coverage.outcome + '. Missing sessions: ' + missing + '. Parquet: ' + result.location;
+        $('download').disabled = false;
+        jobId = null;
+        sessionStorage.removeItem('drift-active-job');
+        submissionKey = crypto.randomUUID();
+      } else if (['failed', 'cancelled', 'interrupted'].includes(status.state)) {
+        $('download-status').textContent = errors[status.error] ||
+          'Download ' + status.state + '. Review the request and try again.';
+        $('download').disabled = false;
+        jobId = null;
+        sessionStorage.removeItem('drift-active-job');
+        submissionKey = crypto.randomUUID();
+      } else {
+        $('download-status').textContent = status.state === 'waiting_for_rate_limit'
+          ? 'Waiting for the provider · retry in ' + status.retry_after_seconds + ' seconds · ' + progress
+          : 'Downloading · ' + progress;
+        pollTimer = setTimeout(pollJob, 1000);
+      }
+    } catch (error) {
+      $('download-status').textContent = error?.message || 'Could not check download status. Reload and try again.';
+      $('download').disabled = false;
+    }
+  }
+  $('download').onclick = async () => {
+    if (!previewId || $('download').disabled) return;
+    $('download').disabled = true;
+    $('download-status').textContent = 'Starting download…';
+    try {
+      const result = await api('jobs', {preview_id: previewId, idempotency_key: submissionKey});
+      jobId = result.job_id;
+      sessionStorage.setItem('drift-active-job', jobId);
+      await pollJob();
+    } catch (error) {
+      $('download-status').textContent = error?.message || 'Could not start download. Try again.';
+      $('download').disabled = false;
+    }
+  };
   $('resolve').onclick = () => lookup(false);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !$('builder').hidden) checkSession();

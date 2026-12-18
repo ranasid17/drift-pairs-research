@@ -1,0 +1,82 @@
+"""Exercise preview, job execution and catalog readback without network."""
+from datetime import date
+from pathlib import Path
+import time
+import unittest
+from unittest.mock import patch
+import pyarrow.parquet as pq
+from drift_data.provider.http import Response
+from drift_data.provider.transport import Policy
+from ui.connection import FixtureAdapter
+from ui.jobs import JobWorker
+from test_connection import ConnectionTests
+
+
+class DownloadFlowTests(ConnectionTests):
+    def test_provider_outcomes_do_not_publish_incomplete_data(self):
+        import json
+        responses = {
+            'denied': Response(403, {}, b'{}'),
+            'empty': Response(200, {}, b'{"status":"OK","ticker":"NVDA","adjusted":false,"results":[]}'),
+            'malformed': Response(200, {}, b'not json'),
+            'incomplete': Response(200, {}, json.dumps({
+                'status': 'OK', 'ticker': 'NVDA', 'adjusted': False,
+                'results': [{'t': 1735794000000, 'o': 100, 'h': 103, 'l': 99, 'c': 101, 'v': 1200}],
+                'next_url': 'https://example.com/unsafe'
+            }).encode())
+        }
+        for name, response in responses.items():
+            with self.subTest(name=name):
+                class Adapter(FixtureAdapter):
+                    def send(self, url, headers, **options):
+                        if '/v2/aggs/' in url:
+                            return response
+                        return super().send(url, headers, **options)
+                self.app.close()
+                with JobWorker(self.root, adapter=Adapter(), share_dispatch=False,
+                               policy=Policy(allowed_hosts=('api.massive.com',), requests_per_minute=1000000)) as worker:
+                    self.start(jobs=worker)
+                    self.app.job_session = self.app.job_inputs
+                    self.connect()
+                    token = self.preview(ticker='NVDA', start='2025-01-02', end='2025-01-10')[1]['preview_id']
+                    _, job = self.call('jobs', {'preview_id': token, 'idempotency_key': 'outcome-token-' + name})
+                    for _ in range(500):
+                        _, result = self.call('jobs/' + job['job_id'])
+                        if result['state'] in ('completed', 'failed'):
+                            break
+                        time.sleep(.01)
+                    if name == 'empty':
+                        self.assertEqual(result['state'], 'completed', result)
+                        self.assertEqual(result['coverage']['outcome'], 'empty')
+                    else:
+                        self.assertEqual(result['state'], 'failed', result)
+                        self.assertIsNone(result['dataset_id'])
+
+    def test_fixture_download_and_verified_parquet(self):
+        self.app.close()
+        with JobWorker(self.root, adapter=FixtureAdapter(), share_dispatch=False,
+                       policy=Policy(allowed_hosts=('api.massive.com',), requests_per_minute=1000000)) as worker:
+            self.start(jobs=worker)
+            self.app.job_session = self.app.job_inputs
+            self.connect()
+            token = self.preview(ticker='NVDA', start='2025-01-02', end='2025-01-10')[1]['preview_id']
+            status, job = self.call('jobs', {'preview_id': token, 'idempotency_key': 'fixture-flow-token-1'})
+            self.assertEqual(status, 202)
+            for _ in range(500):
+                status, result = self.call('jobs/' + job['job_id'])
+                if result['state'] in ('completed', 'failed'):
+                    break
+                time.sleep(.01)
+            self.assertEqual(result['state'], 'completed', result)
+            self.assertEqual(result['result']['ticker'], 'NVDA')
+            parquet = Path(result['result']['location'])
+            self.assertEqual(pq.read_table(parquet).num_rows, result['result']['row_count'])
+            self.assertTrue(parquet.is_relative_to(self.root))
+            self.assertGreater(result['result']['row_count'], 0)
+            self.assertEqual(self.call('jobs/' + job['job_id'], HTTP_COOKIE='')[0], 403)
+            parquet.write_bytes(b'corrupt')
+            self.assertEqual(self.call('jobs/' + job['job_id'])[0], 409)
+
+
+if __name__ == '__main__':
+    unittest.main()
