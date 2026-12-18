@@ -86,7 +86,7 @@ def _integer(value):
 class Transport:
     def __init__(self, credential, *, online=False, policy=None, adapter=None,
                  clock=time.monotonic, sleep=time.sleep, wall_clock=lambda: datetime.now(timezone.utc),
-                 jitter=lambda: random.uniform(0, 1)):
+                 jitter=lambda: random.uniform(0, 1), rate_sleep=None):
         if not isinstance(credential, Credential):
             raise ProviderError(FailureCode.CREDENTIAL)
         self._credential = credential
@@ -95,6 +95,7 @@ class Transport:
         self._adapter = adapter if adapter is not None else HTTPSAdapter()
         self._clock, self._sleep, self._wall_clock, self._jitter = clock, sleep, wall_clock, jitter
         self._next_allowed = 0.0
+        self._rate_sleep = rate_sleep or sleep
         self._lock = threading.Lock()
 
     def _url(self, raw, *, original_path=None, symbol=None):
@@ -136,11 +137,11 @@ class Transport:
             raise ProviderError(FailureCode.URL)
         return url
 
-    def _wait(self, duration, deadline, pages, attempts=0):
+    def _wait(self, duration, deadline, pages, attempts=0, *, rate_limited=False):
         if self._clock() + max(0, duration) >= deadline:
             raise ProviderError(FailureCode.DEADLINE, attempts=attempts, completed_pages=pages)
         if duration > 0:
-            self._sleep(duration)
+            (self._rate_sleep if rate_limited else self._sleep)(duration)
 
     def _retry_after(self, headers):
         value = headers.get("retry-after", "")
@@ -156,7 +157,8 @@ class Transport:
 
     def _request(self, url, deadline, pages, received):
         for attempt in range(1, self.policy.max_attempts+1):
-            self._wait(max(0, self._next_allowed-self._clock()), deadline, pages, attempt-1)
+            self._wait(max(0, self._next_allowed-self._clock()), deadline, pages, attempt-1,
+                       rate_limited=True)
             self._next_allowed = self._clock() + 60/self.policy.requests_per_minute
             started = self._wall_clock().isoformat(timespec="microseconds").replace("+00:00", "Z")
             failed = False
@@ -204,7 +206,7 @@ class Transport:
             if not isinstance(jitter,(int,float)) or not math.isfinite(jitter) or not 0 <= jitter <= 1:
                 raise ValueError("Invalid jitter source.")
             delay = server_wait if server_wait is not None else min(60, 2**(attempt-1)+jitter)
-            self._wait(delay,deadline,pages,attempt)
+            self._wait(delay,deadline,pages,attempt,rate_limited=not failed and response.status == 429)
 
     def _envelope(self, payload, path, symbol):
         if not isinstance(payload,dict):
@@ -249,7 +251,7 @@ class Transport:
         with self._lock:
             return self._fetch(url, on_page=on_page)
 
-    def _fetch(self, url, *, on_page=None):
+    def _fetch(self, url, *, on_page=None, resume_pages=()):
         url=self._url(url)
         initial=urlsplit(url)
         params=dict(parse_qsl(initial.query))
@@ -266,6 +268,27 @@ class Transport:
             if len(pages) >= self.policy.max_pages:
                 raise ProviderError(FailureCode.PAGES,completed_pages=pages)
             seen.add(fingerprint)
+            if len(pages) < len(resume_pages):
+                page = resume_pages[len(pages)]
+                if (page.request_fingerprint != fingerprint or page.page_index != len(pages)+1
+                        or _hash(page.sanitized_body) != page.storage_hash):
+                    raise ProviderError(FailureCode.RESPONSE)
+                payload = decode(page.sanitized_body)
+                cursor = payload.get("next_url")
+                next_url = self._url(cursor, original_path=initial.path, symbol=symbol) if cursor else None
+                if (page.next_page_fingerprint != (_hash(next_url.encode()) if next_url else None)
+                        or (not next_url and page.page_index != len(resume_pages))):
+                    raise ProviderError(FailureCode.RESPONSE)
+                received[0] += page.received_bytes
+                if received[0] > self.policy.max_total_bytes:
+                    raise ProviderError(FailureCode.SIZE)
+                if page.observed_start is not None:
+                    observed.extend((int(page.observed_start), int(page.observed_end)))
+                pages.append(page)
+                if next_url is None:
+                    break
+                url = next_url
+                continue
             response,attempts,started=self._request(url,deadline,pages,received)
             headers={k.lower():v for k,v in response.headers.items()}
             if headers.get("content-encoding","identity") not in ("identity",""):
@@ -308,6 +331,7 @@ class Transport:
             if on_page is not None:
                 on_page(page)
             if next_url is None:
-                return PageChain(tuple(pages),True,not any(p.row_count for p in pages),sum(p.row_count for p in pages),
-                                 str(min(observed)) if observed else None,str(max(observed)) if observed else None)
+                break
             url=next_url
+        return PageChain(tuple(pages),True,not any(p.row_count for p in pages),sum(p.row_count for p in pages),
+                         str(min(observed)) if observed else None,str(max(observed)) if observed else None)

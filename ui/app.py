@@ -5,14 +5,21 @@ import hashlib
 from decimal import Decimal, localcontext
 from http.cookies import SimpleCookie
 import json
+import re
 from pathlib import Path
 import secrets
+import sqlite3
 import sys
 import threading
 import time
 from urllib.parse import parse_qs
 
 from waitress import create_server
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from ui.jobs import JobError, JobWorker
 
 PILOT_ID = '2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f'
 UI_ROOT = Path(__file__).resolve().parent
@@ -36,12 +43,14 @@ def adjust_split_prices(rows, transitions):
 
 
 class Application:
-    def __init__(self, workspace, pilot_root, port):
+    def __init__(self, workspace, pilot_root, port, *, jobs=None, job_session=None):
         self.workspace = workspace
         self.pilot_root = pilot_root
         self.authority = f'127.0.0.1:{port}'
         self.session = None
         self.lock = threading.Lock()
+        self.jobs = jobs
+        self.job_session = job_session
 
     def response(self, start, status, data, headers=()):
         body = json.dumps(data).encode()
@@ -75,6 +84,8 @@ class Application:
         with self.lock:
             now = time.monotonic()
             if self.session and now - self.session['last'] >= 1800:
+                if self.jobs:
+                    self.jobs.cancel_active()
                 self.session = None
             valid = bool(self.session and hmac.compare_digest(session_id, self.session['id']))
             if valid:
@@ -91,9 +102,15 @@ class Application:
                 if not valid or not hmac.compare_digest(token, self.session['csrf']):
                     return self.error(start, '403 Forbidden', 'INVALID_SESSION', 'Session verification failed.')
                 if method == 'POST' and path == '/api/v1/session/disconnect':
+                    disconnecting = self.jobs and self.jobs.cancel_active()
                     self.session = None
-                    return self.response(start, '200 OK', {'state': 'disconnected'},
+                    return self.response(start, '200 OK',
+                                         {'state': 'disconnecting' if disconnecting else 'disconnected'},
                                          [('Set-Cookie', 'drift_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')])
+            if self.jobs and (path == '/api/v1/jobs' or path.startswith('/api/v1/jobs/')):
+                if not valid:
+                    return self.error(start, '403 Forbidden', 'INVALID_SESSION', 'Session verification failed.')
+                return self.handle_job(env, start, method, path, session_id)
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
         if path == '/':
@@ -151,6 +168,52 @@ class Application:
                 return self.error(start, '404 Not Found', 'PILOT_UNAVAILABLE', 'The local pilot data is unavailable.')
         return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
 
+    def handle_job(self, env, start, method, path, session_id):
+        item = re.fullmatch(r'/api/v1/jobs/([a-f0-9]{32})(?:/(cancel|resume))?', path)
+        try:
+            if item and method == 'GET' and item[2] is None:
+                return self.response(start, '200 OK', self.jobs.status(item[1]))
+            if item and method == 'POST' and item[2] == 'cancel':
+                self.jobs.cancel(item[1])
+                return self.response(start, '202 Accepted', self.jobs.status(item[1]))
+            if method == 'POST' and (path == '/api/v1/jobs' or (item and item[2] == 'resume')):
+                if self.job_session is None:
+                    raise JobError('CREDENTIAL_REQUIRED')
+                if item:
+                    _, credential = self.job_session(session_id, None)
+                    job_id = self.jobs.resume(item[1], credential)
+                else:
+                    try:
+                        size = int(env.get('CONTENT_LENGTH') or 0)
+                        if not 0 < size <= 2048 or env.get('CONTENT_TYPE') != 'application/json':
+                            raise ValueError()
+                        body = json.loads(env['wsgi.input'].read(size))
+                        if (not isinstance(body, dict) or set(body) != {'preview_id', 'idempotency_key'}
+                                or not isinstance(body['preview_id'], str) or len(body['preview_id']) > 128):
+                            raise ValueError()
+                    except (ValueError, RecursionError):
+                        raise JobError('INVALID_REQUEST') from None
+                    request, credential = self.job_session(session_id, body['preview_id'])
+                    job_id = self.jobs.submit(request, body['idempotency_key'], credential)
+                return self.response(start, '202 Accepted', self.jobs.status(job_id))
+        except JobError as exc:
+            code = str(exc)
+            known_errors = {
+                'JOB_NOT_FOUND': ('404 Not Found', 'Job not found.'),
+                'INVALID_REQUEST': ('400 Bad Request', 'Provide a valid frozen preview and idempotency key.'),
+                'INVALID_JOB_KEY': ('400 Bad Request', 'Provide a valid idempotency key.'),
+                'IDEMPOTENCY_CONFLICT': ('409 Conflict', 'This submission key belongs to a different request.'),
+                'JOB_BUSY': ('409 Conflict', 'Another download is active.'),
+                'CREDENTIAL_REQUIRED': ('409 Conflict', 'Reconnect before starting or resuming a job.'),
+                'INVALID_JOB_STATE': ('409 Conflict', 'This action is unavailable in the current job state.'),
+                'CHECKPOINT_INVALID': ('409 Conflict', 'The saved checkpoint could not be verified.'),
+            }
+            if code not in known_errors:
+                return self.error(start, '503 Service Unavailable', 'WORKER_UNAVAILABLE', 'The job service is unavailable.')
+            status, message = known_errors[code]
+            return self.error(start, status, code, message)
+        return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
+
 
 def main():
     parser = argparse.ArgumentParser(description='Start the local Drift workspace')
@@ -162,12 +225,19 @@ def main():
         parser.error('workspace root must be an existing directory and port must be between 0 and 65535')
     if args.pilot_root and not args.pilot_root.is_dir():
         parser.error('pilot root must be an existing directory')
-    app = Application(args.workspace_root.resolve(), args.pilot_root.resolve() if args.pilot_root else None, args.port)
+    try:
+        jobs = JobWorker(args.workspace_root)
+    except (OSError, ValueError, sqlite3.Error):
+        print('Could not open the Drift job workspace. Check permissions and other Drift processes.', file=sys.stderr)
+        return 1
+    app = Application(args.workspace_root.resolve(), args.pilot_root.resolve() if args.pilot_root else None,
+                      args.port, jobs=jobs)
     try:
         server = create_server(app, host='127.0.0.1', port=args.port, threads=4, connection_limit=32,
                                channel_timeout=15, max_request_header_size=8192, max_request_body_size=16384,
                                expose_tracebacks=False, trusted_proxy=None)
     except OSError:
+        jobs.close()
         print('Could not start Drift. Check that the selected port is available.', file=sys.stderr)
         return 1
     app.authority = f'127.0.0.1:{server.effective_port}'
@@ -177,7 +247,10 @@ def main():
     except KeyboardInterrupt:
         print('\nDrift stopped.', flush=True)
     finally:
-        server.close()
+        try:
+            server.close()
+        finally:
+            jobs.close()
     return 0
 
 

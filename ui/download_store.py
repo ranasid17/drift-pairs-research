@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 import tempfile
+import time
 import uuid
 
 import exchange_calendars
@@ -61,7 +62,7 @@ def _private_dir(parent, name):
     return path
 
 
-def publish_download(root, result):
+def publish_download(root, result, *, lock_timeout=None):
     """Publish a complete chain; the catalog is the final visibility boundary."""
     request, instrument, chain = result.request, result.instrument, result.pages
     if not chain.complete or not chain.pages or instrument.ticker != request.ticker:
@@ -156,7 +157,19 @@ def publish_download(root, result):
     if lock_path.is_symlink():
         raise DownloadError('Invalid lock.')
     with lock_path.open('a+b') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        if lock_timeout is None:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        else:
+            lock_deadline = time.monotonic() + lock_timeout
+            while True:
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    remaining = lock_deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise DownloadError('Download writer lock timed out.') from None
+                    time.sleep(min(.05, remaining))
         target = datasets / identifier
         stage = Path(tempfile.mkdtemp(prefix='download-', dir=staging))
         try:
