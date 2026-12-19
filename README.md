@@ -1,9 +1,21 @@
-# Drift data foundation
+# Drift local data downloads
 
-An auditable local XOM/XLE data foundation using the existing Polygon subscription.
-D0, D1 and D3 are merged. Current packet: D2, bounded subscription and session-method probes. See the
-[approved plan](docs/DRIFT_DATA_FOUNDATION_PLAN.md), [status](docs/STATUS.md),
-[contracts](docs/CONTRACTS.md), and [delivery tracker](https://github.com/ranasid17/drift-quant/issues/1).
+Download daily, unadjusted OHLCV bars for one supported US stock or ETF
+with a personal Massive key. Inspect coverage, chart closing prices and
+export Parquet. Reopen saved data locally without reconnecting.
+
+**Release review pending.** U01–U11 are merged. Follow the
+[five-minute demo](docs/U12_DEMO.md), check the
+[limitations](docs/UI_LIMITATIONS.md) and record the decision in the
+[acceptance receipt](docs/U12_RECEIPT.md). Track the
+[UI milestone](https://github.com/ranasid17/drift-quant/milestone/2)
+and [demo epic](https://github.com/ranasid17/drift-quant/issues/43).
+
+The [foundation milestone](https://github.com/ranasid17/drift-quant/milestone/1)
+covers the separate XOM/XLE pilot. Its [owner acceptance](https://github.com/ranasid17/drift-quant/issues/1)
+applies to daily data for December 9, 2024 through December 8, 2026.
+New UI downloads carry no pilot acceptance. See the
+[foundation plan](docs/DRIFT_DATA_FOUNDATION_PLAN.md) and [contracts](docs/CONTRACTS.md).
 
 ## Run the download UI with Docker
 
@@ -114,8 +126,7 @@ paths are relative to the config file; validation creates no directories and
 prints no private path or configuration values. `--help` and `--version` are
 offline. The [D1 transport library](docs/PROVIDER_TRANSPORT.md) requires an
 explicit online opt-in. [Doctor](docs/DOCTOR.md) performs bounded live feasibility
-probes through durable raw storage; bulk fetching, normalization, returns, the
-data-quality report and Docker are later packets. CLI errors use exit 2 for invalid contracts/config.
+probes through durable raw storage. CLI errors use exit 2 for invalid contracts/config.
 
 The lock includes runtime and build dependencies, pinned with hashes covering
 release wheels for supported platforms. Refresh it deliberately by resolving
@@ -151,21 +162,20 @@ builds a partial Parquet artifact from verified local D4 evidence. Add explicit
 provider requests and keeps unavailable regular-session prices explicit.
 See [NORMALIZATION.md](docs/NORMALIZATION.md) for schemas, timestamp conventions,
 reproduction and failure behavior, and [D5 acceptance](docs/D5_ACCEPTANCE_REVIEW.md)
-for the real XOM/XLE coverage and limitations. Actions/returns/readiness remain
-later packets; `dataset_ready` stays false.
+for the real XOM/XLE coverage and limitations. At this stage `dataset_ready` stays false.
 
 
 Daily-return derivation is offline: use `drift-data derive-returns --config
 configs/data_v1.toml --normalization D6_NORMALIZATION_ID`. It creates separate
 daily price, adjacent total-return and aligned XOM/XLE tables from saved D6 data.
 See [DAILY_RETURNS.md](docs/DAILY_RETURNS.md) for formulas, gaps, lineage and local
-commands. These partial artifacts retain `dataset_ready=false` pending D8 audits.
+commands. These partial artifacts retain `dataset_ready=false` before separate D8 audits.
 
 Audit saved D7 data with `drift-data audit --config configs/data_v1.toml --dataset
 D7_DATASET_ID`. Add `--require-ready` to fail with exit 5 when aligned daily-return
 readiness is blocked, or select a named capability. JSON/CSV reports remain local
 under `configs/reports/<dataset_id>/<audit_id>/`. See [QUALITY_AUDIT.md](docs/QUALITY_AUDIT.md)
-for evidence, separate daily/minute gates and current pilot blockers.
+for evidence, separate daily/minute gates and historical pilot findings.
 
 Render a saved audit with `drift-data report --config configs/data_v1.toml
 --dataset D7_DATASET_ID --audit AUDIT_ID`. Open its printed `index_path` in a browser;
@@ -181,10 +191,7 @@ D11 container commands and offline/online boundaries are documented in
 [Docker delivery](docs/DOCKER_DELIVERY.md). Actual architecture verification is
 required; an image definition alone does not establish Docker acceptance.
 
-D12's current acceptance matrix, native verifier and pending checks are documented
-in [the foundation handoff](docs/D12_FOUNDATION_HANDOFF.md). A successful replay
-does not by itself declare the real-data foundation accepted.
-
-The pilot's evidence-backed journal/identity resolution is an explicit review
-candidate: see [pilot acceptance resolution](docs/PILOT_ACCEPTANCE_RESOLUTION.md)
-for its scope, proof requirements, command and owner-acceptance boundary.
+See the [D12 handoff](docs/D12_FOUNDATION_HANDOFF.md) for the native verifier,
+the [pilot resolution](docs/PILOT_ACCEPTANCE_RESOLUTION.md) for the scope of
+the evidence, and the [closed tracker](https://github.com/ranasid17/drift-quant/issues/1)
+for the final owner decision. The original audit flags remain available.
