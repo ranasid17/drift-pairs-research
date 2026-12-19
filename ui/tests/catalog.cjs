@@ -37,17 +37,50 @@ async function run() {
       {env:{...process.env, PYTHONPATH:'.:ui/tests'}}));
     await page.reload();
     await status('50 datasets shown.');
-    const items = list.locator('li');
-    const expected = fixture.sorted.map(entry => entry.id === fixture.unavailable ? 'Unavailable dataset' : entry.end);
-    async function visibleDates() {
-      return items.evaluateAll(nodes => nodes.map(node =>
+    const items = list.locator('tbody tr');
+    assert.deepEqual(await page.locator('#library-table thead').first().locator('th').allTextContents(),
+      ['Requested','Rows','Coverage','Acquired']);
+    const catalog = page.locator('#library-table');
+    const browse = page.locator('#library-catalog > summary');
+    await browse.press('Enter');
+    assert.equal(await catalog.isVisible(), false);
+    await browse.press('Enter');
+    assert.equal(await catalog.isVisible(), true);
+    assert.equal(await list.locator('details[open]').count(), 0);
+    await shot('catalog-groups.png');
+    await list.locator('summary').first().press('Enter');
+    assert(await catalog.evaluate(el => el.scrollHeight > el.clientHeight));
+    await catalog.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.waitForFunction(() => document.getElementById('library-table').scrollTop > 0);
+    await catalog.evaluate(el => { el.scrollTop = 0; });
+
+    const group = ticker => list.locator('details').filter({
+      has: page.locator('summary strong').getByText(ticker,{exact:true}),
+    });
+    const rowDate = entry => entry.id === fixture.unavailable ? 'Unavailable dataset' : entry.end;
+    async function dates(rows) {
+      return rows.evaluateAll(nodes => nodes.map(node =>
         node.textContent.match(/ to (\d{4}-\d{2}-\d{2})/)?.[1] || 'Unavailable dataset'));
     }
-    assert.deepEqual(await visibleDates(), expected.slice(0,50));
+    async function verifyPage(entries) {
+      const tickers = [...new Set(entries.map(entry => entry.ticker))];
+      assert.deepEqual(await list.locator('summary strong').allTextContents(), tickers);
+      for (const ticker of tickers) {
+        const expected = entries.filter(entry => entry.ticker === ticker).map(rowDate);
+        assert.deepEqual(await dates(group(ticker).locator('tbody tr')), expected);
+      }
+    }
+    await verifyPage(fixture.sorted.slice(0,50));
     await shot('catalog-newest.png');
+    const msft = group('MSFT');
+    assert.equal(await msft.evaluate(el => el.open), false);
+    await msft.locator('summary').press('Enter');
+    assert.equal(await msft.evaluate(el => el.open), true);
     await more.click();
     await status('57 datasets shown.');
-    assert.deepEqual(await visibleDates(), expected);
+    await verifyPage(fixture.sorted);
+    assert.equal(await msft.evaluate(el => el.open), true);
     assert.equal(await more.isVisible(), false);
 
     const pending = [];
@@ -79,7 +112,7 @@ async function run() {
       await (await oldResponse).finished();
       // Wait for the browser to render after processing the response body.
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      assert.deepEqual(await visibleDates(), expected.slice(-2));
+      await verifyPage(fixture.sorted.slice(-2));
       assert.equal(await more.isVisible(), false);
     }
     await search('AAPL');
@@ -105,9 +138,9 @@ async function run() {
     assert(await page.locator('body').evaluate(el => el.scrollWidth <= innerWidth));
     await shot('catalog-filter-mobile.png');
     await list.getByRole('button', {name:/BRK.B/}).first().click();
-    await page.getByRole('heading', {name:/BRK.B.*unadjusted/}).waitFor();
+    await page.getByRole('heading', {name:/BRK.B.*Unadjusted/}).waitFor();
     await page.reload();
-    await page.getByRole('heading', {name:/BRK.B.*unadjusted/}).waitFor();
+    await page.getByRole('heading', {name:/BRK.B.*Unadjusted/}).waitFor();
     assert.equal(await page.locator('#fixture').isVisible(), true);
     assert.equal(await page.locator('#state').textContent(), 'Disconnected');
 
@@ -118,7 +151,7 @@ async function run() {
     await status('No saved datasets match “ZZZZ”.');
     assert.equal(await items.count(), 0);
     assert.deepEqual(errors, []);
-    console.log('PASS: ordered 57 datasets, filtered across pages, suppressed stale search and pagination, reopened without a key.');
+    console.log('PASS: grouped 57 datasets across pages, verified collapse and scrolling, suppressed stale replies, reopened without a key.');
   } finally {
     server.kill('SIGINT');
     await browser.close();

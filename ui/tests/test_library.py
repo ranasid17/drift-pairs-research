@@ -64,7 +64,8 @@ class LibraryTests(unittest.TestCase):
         self.assertIsNone(matched['next_cursor'])
         filtered = library.catalog(self.root, ticker='AAPL')
         extra = library.catalog(self.root, cursor=filtered['next_cursor'], ticker='AAPL')
-        self.assertEqual([item['id'] for item in filtered['items'] + extra['items']], ordered[:-2])
+        self.assertEqual([item['id'] for item in filtered['items'] + extra['items']],
+                         [entry['id'] for entry in fixture['sorted'] if entry['ticker'] == 'AAPL'])
         self.assertEqual(self.request('/api/v1/datasets?cursor=' + matched['items'][0]['id'] + '&ticker=AAPL')[0], 400)
 
     def test_coverage_runs_follow_scheduled_sessions(self):

@@ -13,12 +13,6 @@
     return element;
   }
 
-  function showRange(container, start, end) {
-    if (!start) container.textContent = 'No rows returned';
-    else if (!end || start === end) container.replaceChildren('On ', time(start));
-    else container.replaceChildren('From ', time(start), ' to ', time(end));
-  }
-
   function showAcquisition(container, acquired) {
     if (acquired) container.replaceChildren(time(acquired, savedTime.format(new Date(acquired))));
     else container.textContent = 'Unknown';
@@ -30,57 +24,83 @@
     return body;
   }
 
+  const catalog = $('library-table'), results = $('library-list');
+  const groups = new Map();
+  let catalogCount = 0;
+  const catalogResize = new ResizeObserver(() => {
+    if (catalog.hidden || !catalog.clientWidth) return;
+    const sideways = catalog.scrollWidth > catalog.clientWidth;
+    const vertical = catalog.scrollHeight > catalog.clientHeight;
+    const hint = $('library-table-hint');
+    hint.textContent = sideways ? 'Scroll sideways to see all columns.' :
+      vertical ? 'Scroll within the list to see more datasets.' : '';
+    hint.hidden = !hint.textContent;
+  });
+  catalogResize.observe(catalog);
+  catalogResize.observe(results);
+
   function catalogRow(item) {
-    const row = document.createElement('li');
-    const content = document.createElement(item.unavailable ? 'div' : 'button');
-    content.className = 'library-row';
-    function cell(tag, className, value) {
-      const node = document.createElement(tag);
-      node.className = className;
-      node.textContent = value;
-      content.append(node);
-      return node;
-    }
-    cell('span', 'library-ticker', item.ticker || 'Unknown ticker');
+    const row = document.createElement('tr');
     if (item.unavailable) {
-      content.classList.add('library-unavailable');
-      cell('span', '', 'Unavailable dataset');
-    } else {
-      content.type = 'button';
-      function labeledValue(label, valueClass = '') {
-        const group = cell('span', 'library-meta', '');
-        const caption = document.createElement('span');
-        caption.className = 'metadata-label';
-        caption.textContent = label;
-        const value = document.createElement('span');
-        value.className = valueClass;
-        group.append(caption, value);
-        return value;
-      }
-      showRange(labeledValue('Requested', 'date-range'), item.start, item.end);
-      const stats = cell('span', 'library-stats', '');
-      const coverage = cell('span', 'library-coverage ' + item.coverage.outcome, item.coverage.outcome);
-      const rows = cell('span', 'library-rows', item.row_count + (item.row_count === 1 ? ' row' : ' rows'));
-      stats.append(rows, ' · ', coverage);
-      showAcquisition(labeledValue('Acquired'), item.acquired_at);
-      content.onclick = () => {
-        const hash = '#saved/' + item.id;
-        if (location.hash === hash) open(item.id);
-        else location.hash = hash;
-      };
+      const status = row.insertCell();
+      status.colSpan = 4;
+      status.textContent = 'Unavailable dataset';
+      return row;
     }
-    row.append(content);
+
+    const openButton = document.createElement('button');
+    openButton.className = 'library-ticker date-range';
+    openButton.type = 'button';
+    renderDateRange(openButton, item.start, item.end);
+    openButton.setAttribute('aria-label', openButton.textContent + ' · ' + item.ticker);
+    openButton.onclick = () => {
+      const hash = '#saved/' + item.id;
+      if (location.hash === hash) open(item.id);
+      else location.hash = hash;
+    };
+    row.insertCell().append(openButton);
+    const rows = row.insertCell();
+    rows.className = 'row-count';
+    rows.textContent = item.row_count;
+    const coverage = row.insertCell();
+    coverage.className = 'library-coverage ' + item.coverage.outcome;
+    coverage.textContent = item.coverage.outcome;
+    showAcquisition(row.insertCell(), item.acquired_at);
     return row;
   }
 
+  function appendDataset(item) {
+    const ticker = item.ticker || 'Unknown ticker';
+    if (!groups.has(ticker)) {
+      const group = $('catalog-group-template').content.firstElementChild.cloneNode(true);
+      group.querySelector('strong').textContent = ticker;
+      group.querySelector('table').setAttribute('aria-label', ticker + ' saved datasets');
+      groups.set(ticker, {
+        disclosure: group, rows: group.querySelector('tbody'), count: group.querySelector('.catalog-count'),
+      });
+      results.append(group);
+    }
+    const group = groups.get(ticker);
+    group.rows.append(catalogRow(item));
+    const count = group.rows.rows.length;
+    group.count.textContent = count + (count === 1 ? ' dataset' : ' datasets');
+    catalogCount++;
+  }
+
   async function list(more = false) {
-    const results = $('library-list'), moreButton = $('library-more'), status = $('library-status');
+    const moreButton = $('library-more'), status = $('library-status');
     if (more && (!cursor || moreButton.disabled)) return;
     const request = ++catalogRequest;
     if (!more) {
       cursor = null;
       moreButton.hidden = true;
       results.replaceChildren();
+      groups.clear();
+      catalogCount = 0;
+      catalog.scrollTop = 0;
+      catalog.scrollLeft = 0;
+      catalog.hidden = true;
+      $('library-table-hint').hidden = true;
     }
     moreButton.disabled = true;
     results.setAttribute('aria-busy', 'true');
@@ -92,10 +112,12 @@
     try {
       const page = await get('?' + query);
       if (request !== catalogRequest) return;
-      results.append(...page.items.map(catalogRow));
+      page.items.forEach(appendDataset);
+      if (!more && groups.size === 1) groups.values().next().value.disclosure.open = true;
       cursor = page.next_cursor;
       moreButton.hidden = !cursor;
-      const count = results.children.length;
+      const count = catalogCount;
+      catalog.hidden = !count;
       status.textContent = count ? count + (count === 1 ? ' dataset shown.' : ' datasets shown.') :
         filter ? 'No saved datasets match “' + filter + '”.' : 'No saved downloads yet.';
     } catch {
@@ -122,6 +144,12 @@
 
   function display(value) {
     return value == null ? '—' : String(value).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  }
+
+  function groupedNumber(value) {
+    const [whole, fraction] = display(value).split('.');
+    const integer = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return fraction == null ? integer : integer + '.' + fraction;
   }
 
   function shape(tag, attributes, label) {
@@ -190,6 +218,8 @@
     index = next;
     slider.value = next;
     slider.setAttribute('aria-valuetext', row.session_date + ', close ' + display(row.close));
+    const numeric = columns.slice(1).map(key => groupedNumber(row[key]));
+    updateSessionReadout($('dataset-readout-row'), [row.session_date, ...numeric]);
     values.textContent = row.session_date + ' · ' + columns.slice(1).map(key =>
       key[0].toUpperCase() + key.slice(1) + ' ' + display(row[key])).join(' · ');
     if (geometry) {
@@ -234,7 +264,7 @@
       const tr = document.createElement('tr');
       for (const key of columns) {
         const td = document.createElement('td');
-        td.textContent = display(row[key]);
+        td.textContent = key === 'session_date' ? row[key] : groupedNumber(row[key]);
         tr.append(td);
       }
       rowNodes.set(row.session_date, tr);
@@ -292,6 +322,7 @@
     const hasPrices = rows.some(row => row.close != null);
     chart.toggleAttribute('hidden', !hasPrices);
     $('dataset-inspect').hidden = !rows.length;
+    $('dataset-readout').hidden = !rows.length;
     $('dataset-inspect-help').hidden = !rows.length;
     slider.max = Math.max(0, rows.length - 1);
     slider.disabled = rows.length < 2;
@@ -312,14 +343,17 @@
       const [selected, result] = await Promise.all([get('/' + id), get('/' + id + '/bars?view=full')]);
       if (current !== selection) return;
       $('dataset-view').hidden = false;
-      $('dataset-title').textContent = selected.ticker + ' · vendor daily bars, unadjusted';
-      showRange($('dataset-requested'), selected.start, selected.end);
-      showRange($('dataset-observed'), selected.observed_start, selected.observed_end);
+      $('dataset-title').textContent = selected.ticker + ' · Vendor daily bars · Unadjusted';
+      renderDateRange($('dataset-requested'), selected.start, selected.end);
+      renderDateRange($('dataset-observed'), selected.observed_start, selected.observed_end);
       showAcquisition($('dataset-acquired'), selected.acquired_at);
       $('dataset-coverage-box').open = false;
       $('dataset-coverage-label').textContent = 'Coverage · ' + selected.coverage.outcome;
       renderCoverage($('dataset-coverage'), selected, selected.coverage, selected.coverage_runs);
-      $('dataset-lineage').textContent = selected.page_count + ' source pages · daily contract ' + selected.daily_contract + ' · Parquet SHA-256 ' + selected.parquet_hash;
+      renderLineage($('dataset-lineage'), {
+        pages: selected.page_count, id, checksum: selected.parquet_hash, contract: selected.daily_contract,
+        path: 'downloads/v1/datasets/' + id + '/bars.parquet',
+      });
       $('dataset-export').href = '/api/v1/datasets/' + id + '/parquet';
       showBars(result.items, selected.coverage.missing_sessions);
       $('dataset-status').textContent = '';

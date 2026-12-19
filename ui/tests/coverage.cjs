@@ -119,7 +119,7 @@ async function run() {
     const saved = page.locator('#dataset-coverage');
     await page.locator('#dataset-coverage-label').click();
     await saved.getByText('501 of 743 sessions available').waitFor();
-    assert.deepEqual(await page.locator('#dataset-summary dt').allTextContents(),
+    assert.deepEqual(await page.locator('#dataset-summary th').allTextContents(),
       ['Requested', 'Observed', 'Acquired']);
     assert.equal(await page.locator('#dataset-requested').innerText(), 'From 2024-01-04 to 2026-12-18');
     assert.equal(await page.locator('#dataset-observed').innerText(), 'From 2024-12-18 to 2026-12-17');
@@ -139,17 +139,28 @@ async function run() {
     await table.evaluate(el => { el.scrollTop = 0; });
     await page.locator('#dataset-session').press('End');
     assert.match(await page.locator('#dataset-values').innerText(), /^2026-12-17/);
+    assert.deepEqual(await page.locator('#dataset-readout th').allTextContents(),
+      ['Date', 'Open', 'High', 'Low', 'Close', 'Volume']);
+    assert.equal(await page.locator('#dataset-readout-row td').first().innerText(), '2026-12-17');
     assert.equal(await table.locator('.selected td').first().innerText(), '2026-12-17');
     await page.locator('#dataset-session').press('Home');
     assert.match(await page.locator('#dataset-values').innerText(), /^2024-12-18/);
     await table.getByRole('button', {name:'Close', exact:true}).click();
     assert.equal(await table.locator('th[aria-sort=ascending]').innerText(), 'Close ↑');
-    const closes = await table.locator('tbody td:nth-child(5)').allTextContents();
-    assert(closes.every((value, index) => index === 0 || Number(closes[index - 1]) <= Number(value)));
+    const closes = (await table.locator('tbody td:nth-child(5)').allTextContents())
+      .map(value => Number(value.replaceAll(',', '')));
+    assert(closes.every((value, index) => index === 0 || closes[index - 1] <= value));
     const chartDate = await page.locator('#dataset-values').innerText();
     await table.getByRole('button', {name:'Close', exact:true}).click();
     assert.equal(await page.locator('#dataset-values').innerText(), chartDate);
+    const lineage = page.locator('#dataset-lineage');
+    await lineage.locator('xpath=ancestor::details').getByText('Data lineage').click();
+    assert.deepEqual(await lineage.locator('th').allTextContents(),
+      ['Source pages', 'Workspace file', 'Dataset ID', 'Parquet checksum', 'Timestamp convention']);
+    assert.match(await lineage.innerText(), /SHA-256 fingerprint/);
+    await shot(page.locator('#dataset-view'), 'saved-session-and-lineage.png');
     await shot(page.locator('#dataset-view'), 'p1-saved-light.png');
+    await lineage.locator('xpath=ancestor::details').getByText('Data lineage').click();
     await page.setViewportSize({width: 375, height: 812});
     await page.emulateMedia({colorScheme:'dark'});
     await page.selectOption('#theme', 'system');
@@ -168,7 +179,11 @@ async function run() {
     await page.click('#dataset-export');
     assert.equal(await (await downloadFile).failure(), null);
 
-    await page.getByRole('button', {name: /AAPL.*5 rows/}).click();
+    const aaplGroup = page.locator('.catalog-group').filter({
+      has: page.locator('summary strong').getByText('AAPL',{exact:true}),
+    });
+    if (!await aaplGroup.evaluate(el => el.open)) await aaplGroup.locator('summary').click();
+    await aaplGroup.getByRole('button',{name:/AAPL/}).click();
     await page.locator('#dataset-coverage-label').click();
     await saved.getByText('Within available history').waitFor();
     assert.match(await saved.innerText(), /2025-01-08 · 1 session/);
@@ -183,6 +198,7 @@ async function run() {
     await page.locator('#dataset-page').getByText('No bars were returned.').waitFor();
     assert.equal(await page.locator('#dataset-chart').isVisible(), false);
     assert.equal(await page.locator('#dataset-observed').innerText(), 'No rows returned');
+    assert.equal(await page.locator('#dataset-readout').isVisible(), false);
     await page.getByRole('link', {name: 'New download', exact: true}).click();
     await download('2024-01-04', '2024-01-05');
     assert.match(await panel.innerText(), /0 of 2 sessions available/);

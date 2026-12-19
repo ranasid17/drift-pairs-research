@@ -75,7 +75,14 @@ async function run() {
     await page.fill('#to','2026-12-18');
     await page.locator('#preview').press('Enter');
     await heading('Request preview');
-    if (!baseline) assert.equal(await page.locator(':focus').getAttribute('id'), 'review');
+    if (!baseline) {
+      assert.equal(await page.locator(':focus').getAttribute('id'), 'review');
+      const preview = page.getByRole('table',{name:'Request details'});
+      assert.deepEqual(await preview.getByRole('rowheader').allTextContents(),
+        ['Ticker','Requested','Data format','Destination']);
+      assert.equal(await page.locator('#period').innerText(),'From 2026-12-14 to 2026-12-18');
+      await shot('request-preview-table.png');
+    }
     await audit('320px light, preview');
     await reflow('320px light, preview reflow');
     if (baseline) await shot('accessibility-before.png');
