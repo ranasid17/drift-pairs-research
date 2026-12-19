@@ -238,6 +238,7 @@
     $('activity-title').textContent = title;
     $('active-request').textContent = request;
     $('download-status').textContent = message;
+    $('download-coverage').hidden = true;
   }
 
   async function discover() {
@@ -267,11 +268,12 @@
       if (current !== generation) return;
       if (status.state === 'completed') {
         const result = status.result, coverage = status.coverage;
-        const missing = coverage.missing_sessions.length ? coverage.missing_sessions.join(', ') : 'None';
+        const pages = result.page_fingerprints.length;
         activity('Download saved', 'Observed ' + (result.observed_start || 'no rows') +
           (result.observed_end ? ' through ' + result.observed_end : '') +
-          '. ' + result.row_count + ' rows across ' + result.page_fingerprints.length + ' pages. Coverage: ' +
-          coverage.outcome + '. Missing sessions: ' + missing + '. Parquet: ' + result.location, describe(status));
+          '. ' + result.row_count + ' rows across ' + pages + (pages === 1 ? ' page. ' : ' pages. ') + 'Parquet: ' + result.location, describe(status));
+        renderCoverage($('download-coverage'), result, coverage, status.coverage_runs);
+        $('download-coverage').hidden = false;
         window.dispatchEvent(new Event('drift-dataset-saved'));
       } else if (status.state === 'cancelled' || status.state === 'failed') {
         activity(status.state === 'cancelled' ? 'Download cancelled' : 'Download failed',

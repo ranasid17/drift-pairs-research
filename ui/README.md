@@ -248,3 +248,25 @@ The script starts its own fixture on loopback, kills and restarts the process,
 checks Parquet dates and catalog entries, then tests an orderly shutdown and
 a corrupted checkpoint in its temporary workspace. Set `SCREENSHOTS` to an
 output directory to capture the three review states. No live key is needed.
+
+## Review session coverage
+
+Start with a disposable workspace and the offline fixture.
+
+```sh
+coverage_workspace=$(mktemp -d /tmp/drift-coverage.XXXXXX)
+python ui/app.py --fixture --workspace-root "$coverage_workspace"
+```
+
+Connect using `demo-connect` and request AMD for January 4, 2024 through
+December 18, 2026. The synthetic result shows 501 of 743 scheduled sessions.
+The timeline and range summary show 241 missing sessions before the first
+bar and one after the last bar. Expand **Exact missing dates** for all 242
+dates. Select the saved AMD result to check the same timeline in Saved data.
+The fixture reproduces the live review pattern using synthetic prices.
+
+For the automated Chrome check, install Playwright Core as in the U10
+instructions and run `NODE_PATH="$tools/node_modules" node ui/tests/coverage.cjs`.
+With `SCREENSHOTS` set to an output directory, the script saves desktop and
+narrow dark screenshots. Set `BEFORE_REF` to the commit before the coverage
+change to also capture the original download result.
