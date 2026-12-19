@@ -329,7 +329,7 @@
     values.textContent = '';
     renderTable();
     draw();
-    $('dataset-chart-label').textContent = hasPrices ? 'Daily close · USD · breaks mark missing sessions' :
+    $('dataset-chart-label').textContent = hasPrices ? 'Daily close · USD · Breaks mark missing sessions' :
       'No close prices to chart.';
     $('dataset-page').textContent = rows.length ? rows.length + (rows.length === 1 ? ' saved row' : ' saved rows') : 'No bars were returned.';
   }

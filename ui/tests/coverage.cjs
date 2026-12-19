@@ -66,12 +66,29 @@ async function run() {
     const segments = panel.locator('.coverage-timeline span');
     assert.deepEqual(await segments.evaluateAll(nodes => nodes.map(node => node.className)),
       ['coverage-missing', 'coverage-available', 'coverage-missing']);
-    assert.match(await panel.locator('.coverage-ranges li').nth(0).innerText(),
-      /2024-01-04 through 2024-12-17 · 241 sessions/);
-    assert.match(await panel.locator('.coverage-ranges li').nth(1).innerText(), /2026-12-18 · 1 session/);
-    assert.equal(await panel.locator('.coverage-dates').isVisible(), false);
+    assert.equal(await page.locator('#download-rows').innerText(), '501');
+    assert.equal(await page.locator('#download-ticker').innerText(), 'AMD');
+    const gaps = panel.getByRole('table', {name:'Missing session ranges'});
+    assert.match(await gaps.getByRole('row').nth(1).innerText(), /2024-01-04 to 2024-12-17/);
+    assert.equal(await gaps.getByRole('row').nth(1).getByRole('cell').last().innerText(), '241');
+    assert.match(await gaps.getByRole('row').nth(2).innerText(), /2026-12-18/);
+    const exact = panel.locator('.coverage-dates');
+    assert.equal(await exact.isVisible(), false);
     await panel.getByText('Exact missing dates (242)').click();
-    assert.equal(await panel.locator('.coverage-dates li:visible').count(), 242);
+    const ranges = await exact.locator('tbody tr').evaluateAll(rows => rows.map(row => ({
+      dates: [...row.querySelectorAll('time')].map(date => date.dateTime),
+      count: Number(row.lastElementChild.textContent)
+    })));
+    assert(ranges.length < 242);
+    const expanded = ranges.flatMap(({dates,count}) => {
+      const first = Date.parse(dates[0]), last = Date.parse(dates.at(-1));
+      assert.equal((last - first) / 86400000 + 1, count);
+      return Array.from({length:count}, (_, i) => new Date(first + i * 86400000).toISOString().slice(0,10));
+    });
+    const metadataUrl = (await page.locator('#export-result').getAttribute('href')).replace(/\/parquet$/, '');
+    const metadata = await (await page.request.get(url + metadataUrl)).json();
+    assert.deepEqual(expanded, metadata.coverage.missing_sessions);
+    await shot(panel, 'coverage-exact-table.png');
     await panel.getByText('Exact missing dates (242)').click();
     const historyLink = panel.getByRole('link', {name: /Massive history windows/});
     const href = await historyLink.getAttribute('href');
@@ -120,7 +137,7 @@ async function run() {
     await page.locator('#dataset-coverage-label').click();
     await saved.getByText('501 of 743 sessions available').waitFor();
     assert.deepEqual(await page.locator('#dataset-summary th').allTextContents(),
-      ['Requested', 'Observed', 'Acquired']);
+      ['Requested', 'Observed', 'Acquired', 'Price basis']);
     assert.equal(await page.locator('#dataset-requested').innerText(), 'From 2024-01-04 to 2026-12-18');
     assert.equal(await page.locator('#dataset-observed').innerText(), 'From 2024-12-18 to 2026-12-17');
     assert(await page.locator('#dataset-acquired time').getAttribute('datetime'));
@@ -186,7 +203,7 @@ async function run() {
     await aaplGroup.getByRole('button',{name:/AAPL/}).click();
     await page.locator('#dataset-coverage-label').click();
     await saved.getByText('Within available history').waitFor();
-    assert.match(await saved.innerText(), /2025-01-08 · 1 session/);
+    assert.match(await saved.innerText(), /2025-01-08/);
     await page.getByRole('link', {name: 'Pilot data', exact: true}).click();
     await page.locator('#show-real').waitFor();
     await page.locator('#simulator').waitFor();

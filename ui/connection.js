@@ -294,7 +294,7 @@
   checkStatus.hidden = true;
   $('cancel').before(checkStatus);
 
-  function activity(title, message, request = '', cancellable = false) {
+  function activity(title, message, request = '', cancellable = false, spokenMessage = message) {
     const previousTitle = $('activity-title').textContent;
     const previousMessage = $('download-status').textContent;
     if (!cancellable && document.activeElement === $('cancel')) $('activity-title').focus();
@@ -305,11 +305,12 @@
     $('active-request').textContent = request;
     $('download-status').textContent = message;
     $('download-coverage').hidden = true;
+    $('download-summary').hidden = true;
     $('download-result').hidden = true;
     $('download-lineage-box').hidden = true;
     $('download-lineage-box').open = false;
     if (title !== previousTitle || (title === 'Downloading' && message !== previousMessage)) {
-      announce(title + (message ? '. ' + message : '.'));
+      announce(title + (spokenMessage ? '. ' + spokenMessage : '.'));
     }
   }
 
@@ -389,9 +390,13 @@
       cancelUnconfirmed = false;
       if (status.state === 'completed') {
         const result = status.result, coverage = status.coverage;
-        activity('Download saved', 'Observed ' + (result.observed_start || 'no rows') +
-          (result.observed_end ? ' through ' + result.observed_end : '') +
-          '. ' + result.row_count + (result.row_count === 1 ? ' saved row.' : ' saved rows.'), describe(status));
+        activity('Download saved', '', '', false,
+          result.ticker + ' · ' + result.row_count + (result.row_count === 1 ? ' saved row.' : ' saved rows.'));
+        $('download-ticker').textContent = result.ticker;
+        renderDateRange($('download-requested'), result.start, result.end);
+        renderDateRange($('download-observed'), result.observed_start, result.observed_end);
+        $('download-rows').textContent = result.row_count.toLocaleString();
+        $('download-summary').hidden = false;
         renderCoverage($('download-coverage'), result, coverage, status.coverage_runs);
         $('download-coverage').hidden = false;
         $('open-result').href = '#saved/' + status.dataset_id;

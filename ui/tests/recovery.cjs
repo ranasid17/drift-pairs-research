@@ -102,8 +102,8 @@ async function run() {
     await state('Downloading');
     assert.equal((await pending())[0].job_id, original.job_id);
     await state('Download saved');
-    assert.match(await page.innerText('#active-request'), /NVDA/);
-    assert.match(await page.innerText('#download-status'), /20 saved rows/);
+    assert.match(await page.innerText('#download-ticker'), /NVDA/);
+    assert.equal(await page.innerText('#download-rows'), '20');
     assert.deepEqual(await pending(), []);
     execFileSync(python, ['-c', `
 import sqlite3, sys

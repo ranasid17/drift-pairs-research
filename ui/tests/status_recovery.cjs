@@ -78,7 +78,7 @@ async function run() {
     await state('Reconnecting to download');
     await page.reload();
     await state('Download saved');
-    assert.match(await page.innerText('#active-request'), /AAPL/);
+    assert.match(await page.innerText('#download-ticker'), /AAPL/);
     assert.equal(submissions, 3);
 
     polls = 0;
