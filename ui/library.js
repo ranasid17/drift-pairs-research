@@ -1,7 +1,28 @@
 (() => {
   let cursor = null, filter = '', catalogRequest = 0, selection = 0;
   const $ = id => document.getElementById(id);
-  const savedTime = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'});
+  const savedTime = new Intl.DateTimeFormat(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  });
+
+  function time(value, label = value) {
+    const element = document.createElement('time');
+    element.dateTime = value;
+    element.textContent = label;
+    return element;
+  }
+
+  function showRange(container, start, end) {
+    if (!start) container.textContent = 'No rows returned';
+    else if (!end || start === end) container.replaceChildren('On ', time(start));
+    else container.replaceChildren('From ', time(start), ' to ', time(end));
+  }
+
+  function showAcquisition(container, acquired) {
+    if (acquired) container.replaceChildren(time(acquired, savedTime.format(new Date(acquired))));
+    else container.textContent = 'Unknown';
+  }
   async function get(path) {
     const response = await fetch('/api/v1/datasets' + path);
     const body = await response.json();
@@ -26,20 +47,22 @@
       cell('span', '', 'Unavailable dataset');
     } else {
       content.type = 'button';
-      const range = cell('span', 'library-range', '');
-      const start = document.createElement('time'), end = document.createElement('time');
-      start.textContent = start.dateTime = item.start;
-      end.textContent = end.dateTime = item.end;
-      range.append(start, ' to ', end);
+      function labeledValue(label, valueClass = '') {
+        const group = cell('span', 'library-meta', '');
+        const caption = document.createElement('span');
+        caption.className = 'metadata-label';
+        caption.textContent = label;
+        const value = document.createElement('span');
+        value.className = valueClass;
+        group.append(caption, value);
+        return value;
+      }
+      showRange(labeledValue('Requested', 'date-range'), item.start, item.end);
       const stats = cell('span', 'library-stats', '');
       const coverage = cell('span', 'library-coverage ' + item.coverage.outcome, item.coverage.outcome);
       const rows = cell('span', 'library-rows', item.row_count + (item.row_count === 1 ? ' row' : ' rows'));
       stats.append(rows, ' · ', coverage);
-      if (item.acquired_at) {
-        cell('time', 'library-time', savedTime.format(new Date(item.acquired_at))).dateTime = item.acquired_at;
-      } else {
-        cell('span', 'library-time', 'Acquisition time unknown');
-      }
+      showAcquisition(labeledValue('Acquired'), item.acquired_at);
       content.onclick = () => {
         const hash = '#saved/' + item.id;
         if (location.hash === hash) open(item.id);
@@ -290,7 +313,9 @@
       if (current !== selection) return;
       $('dataset-view').hidden = false;
       $('dataset-title').textContent = selected.ticker + ' · vendor daily bars, unadjusted';
-      $('dataset-summary').textContent = 'Requested ' + selected.start + ' through ' + selected.end + '. Observed ' + (selected.observed_start || 'no rows') + (selected.observed_end ? ' through ' + selected.observed_end : '') + '. Acquired ' + (selected.acquired_at ? new Date(selected.acquired_at).toLocaleString() : 'unknown') + '.';
+      showRange($('dataset-requested'), selected.start, selected.end);
+      showRange($('dataset-observed'), selected.observed_start, selected.observed_end);
+      showAcquisition($('dataset-acquired'), selected.acquired_at);
       $('dataset-coverage-box').open = false;
       $('dataset-coverage-label').textContent = 'Coverage · ' + selected.coverage.outcome;
       renderCoverage($('dataset-coverage'), selected, selected.coverage, selected.coverage_runs);
