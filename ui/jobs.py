@@ -248,6 +248,13 @@ class JobWorker:
             self.thread = None
             raise JobError('WORKER_UNAVAILABLE') from None
 
+    def submitted_job(self, token):
+        """Resolve a lost submission response even after the worker finishes."""
+        token_hash = digest(_key(token).encode())
+        with self._db() as db:
+            row = db.execute('SELECT id FROM jobs WHERE token_hash=?', (token_hash,)).fetchone()
+            return row['id'] if row else None
+
     def pending(self):
         # Discovery reads only request metadata. Verify pages under the worker lock on resume.
         with self._db() as db:

@@ -37,14 +37,16 @@
     $(id).focus();
   }
 
-  async function api(path, data) {
-    const response = await fetch('/api/v1/' + path, data === undefined ? {} : {
+  async function api(path, data, headers = {}) {
+    const options = data === undefined ? {headers} : {
       method: 'POST',
       headers: {'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf_token},
       body: JSON.stringify(data)
-    });
+    };
+    if (path.startsWith('jobs')) options.signal = AbortSignal.timeout(10000);
+    const response = await fetch('/api/v1/' + path, options);
     const result = await response.json();
-    if (!response.ok) throw result.error;
+    if (!response.ok) throw {...result.error, status: response.status};
     return result;
   }
 
@@ -84,6 +86,7 @@
       if (info.connected) armExpiry();
       await discover();
     } catch {
+      if (jobId || pendingKey) recover();
       $('state').textContent = 'Unavailable';
       problem('auth-error', 'Session unavailable. Check for another active browser session and reload.');
     }
@@ -185,6 +188,24 @@
   };
   let generation = 0, interrupted = [], resumeTarget;
 
+  const retryDelays = [1000, 2000, 4000, 8000];
+  let failures = 0, pendingKey, cancelUnconfirmed = false;
+  // Keep only opaque identifiers in this tab. A lost POST response may outlive a reload.
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('drift-download'));
+    if (/^[a-f0-9]{32}$/.test(saved?.id)) jobId = saved.id;
+    if (/^[a-f0-9-]{36}$/.test(saved?.key)) pendingKey = saved.key;
+  } catch { /* Session storage may be disabled. */ }
+
+  function track(id, key) {
+    jobId = id;
+    pendingKey = key;
+    try {
+      if (id || key) sessionStorage.setItem('drift-download', JSON.stringify({id, key}));
+      else sessionStorage.removeItem('drift-download');
+    } catch { /* In-memory tracking still works. */ }
+  }
+
   function describe({request}) {
     return request ? request.ticker + ' · ' + request.start + ' through ' + request.end +
       ' · Daily, unadjusted' : 'Original request unavailable';
@@ -232,7 +253,14 @@
     renderRecovery();
   }
 
+  const checkStatus = document.createElement('button');
+  checkStatus.id = 'check-status';
+  checkStatus.textContent = 'Check status';
+  checkStatus.hidden = true;
+  $('cancel').before(checkStatus);
+
   function activity(title, message, request = '', cancellable = false) {
+    checkStatus.hidden = true;
     $('cancel').hidden = !cancellable;
     $('activity').hidden = false;
     $('activity-title').textContent = title;
@@ -241,22 +269,62 @@
     $('download-coverage').hidden = true;
   }
 
-  async function discover() {
+  function recover(error) {
+    clearTimeout(pollTimer);
+    busy(true);
+    const delay = retryDelays[failures++];
+    const transient = !error?.status || error.status >= 500 || [408, 429].includes(error.status);
+    const title = cancelUnconfirmed ? 'Cancellation unconfirmed' : 'Reconnecting to download';
+    const request = $('active-request').textContent;
+    if (delay && transient) {
+      activity(title, 'Checking again in ' + delay / 1000 + (delay === 1000 ? ' second.' : ' seconds.'), request);
+      pollTimer = setTimeout(jobId ? pollJob : discover, delay);
+    } else {
+      activity(cancelUnconfirmed ? title : 'Status unavailable',
+        error?.code === 'ARTIFACT_UNAVAILABLE' ? error.message :
+          'Check the local service, then check status to continue tracking this download.', request);
+      checkStatus.hidden = false;
+    }
+  }
+
+  checkStatus.onclick = () => {
+    failures = 0;
+    activity('Checking download status', '', $('active-request').textContent);
+    discover(true);
+  };
+
+  async function discover(manual = false) {
     const current = ++generation;
     clearTimeout(pollTimer);
+    busy(true);
     try {
-      const {items} = await api('jobs');
+      const headers = pendingKey ? {'X-Submission-Key': pendingKey} : {};
+      const {items, submitted_job} = await api('jobs', undefined, headers);
       if (current !== generation) return;
       interrupted = items.filter(item => item.state === 'interrupted');
+      const unmatched = pendingKey && !submitted_job;
+      if (unmatched) {
+        if (failures < retryDelays.length) return recover();
+        track();
+        activity('Download not found', 'No matching job was found. Review the request before trying again.');
+      }
+      const active = items.find(item => item.state !== 'interrupted');
+      track(submitted_job || jobId || active?.job_id);
       if (interrupted.some(item => item.job_id === jobId)) {
-        jobId = null;
+        track(active?.job_id);
         $('activity').hidden = true;
       }
-      jobId = items.find(item => item.state !== 'interrupted')?.job_id || jobId;
-      busy(!!jobId);
-      if (jobId) pollJob();
-    } catch {
-      if (current === generation) activity('Downloads unavailable', 'Reload to check unfinished downloads.');
+      if (jobId) return pollJob();
+      if ((manual || failures) && !unmatched && !$('activity').hidden) {
+        activity('Status restored', 'No active downloads.');
+      }
+      failures = 0;
+      cancelUnconfirmed = false;
+      busy(false);
+    } catch (error) {
+      if (current !== generation) return;
+      if (error?.code === 'INVALID_SESSION') return bootstrap(true);
+      recover(error);
     }
   }
 
@@ -266,6 +334,14 @@
     try {
       const status = await api('jobs/' + jobId);
       if (current !== generation) return;
+      failures = 0;
+      if (cancelUnconfirmed && ['queued', 'running', 'waiting_for_rate_limit'].includes(status.state) && !status.publishing) {
+        activity('Download still active', 'Cancellation was not confirmed. You can try cancelling again.', describe(status), true);
+        $('cancel').disabled = false;
+        pollTimer = setTimeout(pollJob, 1000);
+        return;
+      }
+      cancelUnconfirmed = false;
       if (status.state === 'completed') {
         const result = status.result, coverage = status.coverage;
         const pages = result.page_fingerprints.length;
@@ -280,7 +356,7 @@
           progress(status) + '. ' + (status.state === 'cancelled' ? 'No dataset was published.' :
             errors[status.error] || 'Review a new request and try again.'), describe(status));
       } else if (status.state === 'interrupted') {
-        jobId = null;
+        track();
         $('activity').hidden = true;
         return discover();
       } else {
@@ -295,14 +371,18 @@
         pollTimer = setTimeout(pollJob, 1000);
         return;
       }
-      jobId = null;
+      track();
       submissionKey = crypto.randomUUID();
       busy(false);
     } catch (error) {
       if (current !== generation) return;
       if (error?.code === 'INVALID_SESSION') return bootstrap(true);
-      activity('Status unavailable', error?.code ? error.message : 'Restart the service and reload to check progress.');
-      busy(false);
+      if (error?.code === 'JOB_NOT_FOUND') {
+        track();
+        activity('Download not found', 'Check Saved data and confirm the workspace.');
+        return discover();
+      }
+      recover(error);
     }
   }
 
@@ -310,15 +390,13 @@
     const current = ++generation;
     clearTimeout(pollTimer);
     $('cancel').disabled = true;
+    cancelUnconfirmed = true;
     try {
       await api('jobs/' + jobId + '/cancel', {});
     } catch (error) {
       if (current !== generation) return;
       if (error?.code === 'INVALID_SESSION') return bootstrap(true);
-      if (error?.code !== 'INVALID_JOB_STATE') {
-        activity('Cancellation unconfirmed', 'Reload to check whether the download is still running.');
-        return;
-      }
+      // Read back the job state even if the cancellation response was lost.
     }
     if (current === generation) pollJob();
   };
@@ -327,18 +405,22 @@
     if ($('download').disabled || (!item && !previewId)) return;
     const current = ++generation;
     busy(true);
+    failures = 0;
+    track(item?.job_id, item ? undefined : submissionKey);
     activity(item ? 'Verifying saved pages' : 'Starting download', '', item ? describe(item) : '');
     $('activity').scrollIntoView({block: 'nearest'});
     try {
       const result = item ? await api('jobs/' + item.job_id + '/resume', {}) :
         await api('jobs', {preview_id: previewId, idempotency_key: submissionKey});
       if (current !== generation) return;
-      jobId = result.job_id;
+      track(result.job_id);
       interrupted = interrupted.filter(job => job.job_id !== jobId);
       renderRecovery();
       pollJob();
     } catch (error) {
       if (current !== generation) return;
+      if (!error?.status || error.status >= 500) return recover(error);
+      track();
       if (item && error?.code === 'CHECKPOINT_INVALID') item.invalid = true;
       busy(false);
       if (['INVALID_SESSION', 'CREDENTIAL_REQUIRED'].includes(error?.code)) {
