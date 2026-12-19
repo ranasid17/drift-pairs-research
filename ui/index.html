@@ -75,11 +75,17 @@ label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
 #library-controls{display:flex;align-items:end;gap:.5rem;flex-wrap:wrap}
 #library-controls label{flex:0 1 12rem;min-width:0}
 #library-controls input{width:100%;min-width:0}
-#library-table{margin:.65rem 0}
-#library-table table{min-width:30rem}
+#library-catalog{margin-bottom:.85rem}
+#library-catalog > summary{font-size:1rem}
+#library-table{margin:.65rem 0;max-height:min(26rem,55vh);border:1px solid var(--border);border-radius:5px}
+.catalog-group + .catalog-group{border-top:1px solid var(--border)}
+.catalog-group > summary{padding:.55rem .75rem;color:var(--text)}
+.catalog-group[open] > summary{background:var(--tint)}
+.catalog-count{color:var(--muted);font-size:.875rem;font-weight:400;margin-inline-start:.6rem}
+#library-table table{min-width:29rem}
 #library-table th{background:var(--raised)}
 #library-table td{white-space:normal}
-.library-ticker{background:transparent;color:var(--accent);padding:.3rem;overflow-wrap:anywhere;text-decoration:underline}
+.library-ticker{text-align:left;background:transparent;color:var(--accent);padding:.3rem;overflow-wrap:anywhere;text-decoration:underline}
 .library-ticker:hover{background:var(--raised);filter:none}
 .library-coverage{text-transform:capitalize}
 .library-coverage.partial{color:var(--warning)}
@@ -87,12 +93,12 @@ label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
 #library-order,.table-hint{color:var(--muted);font-size:.875rem}
 @media(max-width:740px){#library-controls{flex-wrap:nowrap}}
 #dataset-view{margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem}
-#dataset-summary,.lineage-table{margin:.75rem 0 1rem;font-size:.9rem;table-layout:fixed}
-:is(#dataset-summary,.lineage-table) th{width:9rem;color:var(--muted)}
-:is(#dataset-summary,.lineage-table) :is(th,td){white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+#dataset-summary,#request-preview-table,.lineage-table{margin:.75rem 0 1rem;font-size:.9rem;table-layout:fixed}
+:is(#dataset-summary,#request-preview-table,.lineage-table) th{width:9rem;color:var(--muted)}
+:is(#dataset-summary,#request-preview-table,.lineage-table) :is(th,td){white-space:normal;vertical-align:top;overflow-wrap:anywhere}
 .lineage-table code{font-size:.88em;overflow-wrap:anywhere}
 .lineage-table small{display:block;color:var(--muted);margin-top:.25rem;font-size:.86em}
-@media(max-width:640px){:is(#dataset-summary,.lineage-table) th{width:36%}}
+@media(max-width:640px){:is(#dataset-summary,#request-preview-table,.lineage-table) th{width:36%}}
 #dataset-table{max-height:26rem}
 .scroll{overflow:auto}
 table{border-collapse:separate;border-spacing:0;width:100%}
@@ -181,8 +187,13 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 </form>
 <p id="request-error" class="problem" role="alert" tabindex="-1"></p>
 <p id="instrument" role="status"></p>
-<div id="review" hidden tabindex="-1" role="region" aria-labelledby="review-title" aria-describedby="period"><h3 id="review-title">Request preview</h3><p id="period"></p>
-<p>Vendor daily bars · Unadjusted · Parquet</p><p id="destination"></p>
+<div id="review" hidden tabindex="-1" role="region" aria-labelledby="review-title" aria-describedby="period"><h3 id="review-title">Request preview</h3>
+<table id="request-preview-table" aria-label="Request details"><tbody>
+<tr><th scope="row">Ticker</th><td id="preview-ticker"></td></tr>
+<tr><th scope="row">Requested</th><td id="period" class="date-range"></td></tr>
+<tr><th scope="row">Data format</th><td>Vendor daily bars · Unadjusted · Parquet</td></tr>
+<tr><th scope="row">Destination</th><td id="destination"></td></tr>
+</tbody></table>
 <p class="muted">This preview expires in 10 minutes.</p><button id="download" type="button">Download and save</button></div>
 </section>
 <section id="activity" hidden>
@@ -196,16 +207,21 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 </section>
 </div>
 <section id="page-saved" hidden><h2 id="saved-title" tabindex="-1">Saved data</h2><p>Vendor daily bars · Unadjusted. Prices can jump at splits.</p>
+<details id="library-catalog" open><summary>Browse saved datasets</summary>
 <form id="library-controls" role="search" aria-label="Saved data">
 <label>Filter by ticker <input id="library-filter" maxlength="16" autocomplete="off" spellcheck="false"></label>
 <button id="library-search" type="submit" class="secondary">Search</button>
 <button id="library-clear" type="button" class="secondary">Clear</button>
 </form>
-<p id="library-order">Newest acquisitions first</p>
-<p id="library-table-hint" class="table-hint" hidden>Scroll sideways to see all columns.</p>
+<p id="library-order">Grouped by ticker · Newest acquisitions first</p>
+<p id="library-table-hint" class="table-hint" hidden></p>
 <div id="library-table" class="scroll" role="region" aria-label="Saved datasets" aria-describedby="library-table-hint" tabindex="0" hidden>
-<table aria-label="Saved datasets"><thead><tr><th scope="col">Ticker</th><th scope="col">Requested</th><th scope="col" class="row-count">Rows</th><th scope="col">Coverage</th><th scope="col">Acquired</th></tr></thead><tbody id="library-list"></tbody></table></div>
-<p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button>
+<div id="library-list"></div></div>
+<template id="catalog-group-template">
+<details class="catalog-group"><summary><strong></strong><span class="catalog-count"></span></summary>
+<table><thead><tr><th scope="col">Requested</th><th scope="col" class="row-count">Rows</th><th scope="col">Coverage</th><th scope="col">Acquired</th></tr></thead><tbody></tbody></table></details>
+</template>
+<p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button></details>
 <p id="dataset-status" role="status"></p>
 <div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><a id="dataset-export" class="button-link secondary">Export Parquet</a></div>
 <table id="dataset-summary" aria-label="Dataset dates"><tbody>
@@ -229,6 +245,17 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <details id="simulator" hidden><summary>Explore the simulated download workflow</summary><section><h2>Simulate a download</h2><p>Simulated — no provider request. No key is entered or stored.</p><button id="connect">Simulate connection</button><span id="connection" role="status">Not connected</span><form id="request"><label>Ticker <input id="ticker" required value="AAPL" maxlength="12"></label><label>Start date <input id="start" type="date" required value="2026-10-01"></label><label>End date <input id="end" type="date" required value="2026-10-31"></label><button>Review simulation</button></form><div id="summary" aria-live="polite"></div><div id="actions" hidden><button id="run">Simulate download</button><button class="secondary" id="rate">Show rate limit</button><button class="secondary" id="denial">Show access denial</button><button class="secondary" id="empty">Show empty result</button><button class="secondary" id="gap">Show missing-data result</button></div><p id="job" role="status"></p></section></details>
 <section id="viewer" hidden><h2 id="viewer-title"></h2><p id="coverage"></p><label>Instrument <select id="symbol"><option>XOM</option><option>XLE</option></select></label><label id="basis-label">Price basis <select id="basis"><option value="raw">Raw prices</option><option value="split">Split-adjusted prices</option></select></label><svg id="chart" viewBox="0 0 800 190" preserveAspectRatio="none" role="img" aria-label="Close price chart"></svg><label style="display:block">Select session <input id="session-slider" aria-describedby="chart-values" type="range" min="0" max="0" value="0" disabled style="width:100%;box-sizing:border-box" aria-label="Select trading session"></label><p id="chart-values" class="sr-only">Select a session to inspect OHLCV.</p><div id="pilot-readout" class="scroll session-readout" role="region" aria-label="Selected pilot session" tabindex="0" hidden><table><caption>Selected session</caption><thead><tr><th scope="col">Date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead><tbody><tr id="pilot-readout-row"></tr></tbody></table></div><p class="muted">Hover over the chart or use the slider to inspect a session. Daily close prices. Gaps break the line. Volume is unadjusted. Table shows the first 20 rows; prices are rounded to four decimal places and volume to two.</p><div class="scroll" role="region" aria-label="Pilot daily bars" tabindex="0"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="rows"></tbody></table></div><details><summary>Dataset details</summary><p id="details"></p></details></section></div></main><script>
 const $=id=>document.getElementById(id);
+function renderDateRange(container, start, end) {
+  function date(value) {
+    const element = document.createElement('time');
+    element.dateTime = value;
+    element.textContent = value;
+    return element;
+  }
+  if (!start) container.textContent = 'No rows returned';
+  else if (!end || start === end) container.replaceChildren('On ', date(start));
+  else container.replaceChildren('From ', date(start), ' to ', date(end));
+}
 function renderLineage(body, {pages, path, id, checksum, contract}) {
   const fields = [
     ['Source pages', pages, 'Number of provider responses used for this download.'],

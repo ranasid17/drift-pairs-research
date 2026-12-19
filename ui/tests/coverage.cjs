@@ -179,7 +179,11 @@ async function run() {
     await page.click('#dataset-export');
     assert.equal(await (await downloadFile).failure(), null);
 
-    await page.getByRole('button', {name: /^AAPL/}).click();
+    const aaplGroup = page.locator('.catalog-group').filter({
+      has: page.locator('summary strong').getByText('AAPL',{exact:true}),
+    });
+    if (!await aaplGroup.evaluate(el => el.open)) await aaplGroup.locator('summary').click();
+    await aaplGroup.getByRole('button',{name:/AAPL/}).click();
     await page.locator('#dataset-coverage-label').click();
     await saved.getByText('Within available history').waitFor();
     assert.match(await saved.innerText(), /2025-01-08 · 1 session/);

@@ -187,8 +187,9 @@
       if (preview) {
         previewId = result.preview_id;
         submissionKey = crypto.randomUUID();
-        $('period').textContent = result.ticker + ' · ' + result.start + ' through ' + result.end;
-        $('destination').textContent = 'Destination · ' + result.destination;
+        $('preview-ticker').textContent = result.ticker;
+        renderDateRange($('period'), result.start, result.end);
+        $('destination').textContent = result.destination;
         $('review').hidden = false;
         $('review').focus();
         previewExpiry = setTimeout(() => {

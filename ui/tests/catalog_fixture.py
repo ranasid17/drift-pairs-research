@@ -16,7 +16,7 @@ def seed(root):
     bars = [{"o": 100, "h": 103, "l": 99, "c": 101, "v": 1200, "t": stamp}]
     expected = []
     for i in range(57):
-        ticker = 'BRK.B' if i < 2 else 'AAPL'
+        ticker = 'BRK.B' if i < 2 else 'MSFT' if i in (4, 38, 54) else 'AAPL'
         client, _ = ProviderTests().client([reference(ticker), aggregates(ticker, results=bars)])
         end = start + timedelta(days=i + 1)
         result = client.fetch(module.DailyRequest(ticker, start, end))
