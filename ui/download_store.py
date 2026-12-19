@@ -275,6 +275,22 @@ def _file_digest(path):
     return value.hexdigest()
 
 
+def read_catalog_manifest(target, identifier, manifest_hash):
+    """Read catalog metadata without opening Parquet, coverage or raw pages."""
+    path = target / 'manifest.json'
+    if target.is_symlink() or path.is_symlink():
+        raise DownloadError('Artifact verification failed.')
+    try:
+        payload = path.read_bytes()
+        if digest(payload) == manifest_hash:
+            manifest = json.loads(payload)
+            if isinstance(manifest, dict) and manifest.get('dataset_id') == identifier:
+                return manifest
+    except (OSError, ValueError):
+        pass
+    raise DownloadError('Dataset is unavailable.')
+
+
 def read_download(root, identifier):
     """Read only cataloged artifacts and verify their manifest and content."""
     if not isinstance(identifier, str) or len(identifier) != 64 or any(c not in '0123456789abcdef' for c in identifier):
@@ -287,10 +303,10 @@ def read_download(root, identifier):
     try:
         with closing(sqlite3.connect((base / 'catalog.sqlite3').as_uri() + '?mode=ro', uri=True)) as db:
             row = db.execute('SELECT manifest_hash FROM datasets WHERE id=?', (identifier,)).fetchone()
-        if not row or digest((target / 'manifest.json').read_bytes()) != row[0]:
+        if not row:
             raise DownloadError('Dataset is unavailable.')
-        manifest = verify_download(target)
-        if manifest.get('dataset_id') != identifier:
+        manifest = read_catalog_manifest(target, identifier, row[0])
+        if verify_download(target) != manifest:
             raise DownloadError('Artifact verification failed.')
         return manifest
     except (OSError, sqlite3.Error):

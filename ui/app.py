@@ -211,6 +211,9 @@ class Application:
                     return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
                 dataset_id, action = match.groups()
                 if action == 'bars':
+                    if query == {'view': ['full']}:
+                        return self.response(start, '200 OK', library.bars(
+                            self.workspace, dataset_id, full=True))
                     if set(query) - {'offset'} or any(len(v) != 1 for v in query.values()):
                         raise ValueError()
                     return self.response(start, '200 OK', library.bars(
@@ -349,14 +352,17 @@ class Application:
         item = re.fullmatch(r'/api/v1/jobs/([a-f0-9]{32})(?:/(cancel|resume))?', path)
         try:
             if path == '/api/v1/jobs' and method == 'GET':
-                return self.response(start, '200 OK', {'items': self.jobs.pending()})
+                result = {'items': self.jobs.pending()}
+                if 'HTTP_X_SUBMISSION_KEY' in env:
+                    result['submitted_job'] = self.jobs.submitted_job(env['HTTP_X_SUBMISSION_KEY'])
+                return self.response(start, '200 OK', result)
             if item and method == 'GET' and item[2] is None:
                 result = self.jobs.status(item[1])
                 if result['state'] == 'completed':
                     manifest = read_download(self.workspace, result['dataset_id'])
                     result['result'] = {key: manifest[key] for key in
                                         ('ticker', 'start', 'end', 'observed_start', 'observed_end',
-                                         'row_count', 'page_fingerprints')}
+                                         'row_count', 'page_fingerprints', 'parquet_hash')}
                     result['coverage_runs'] = coverage_runs(manifest['start'], manifest['end'], result['coverage'])
                     result['result']['location'] = str(self.workspace / 'downloads/v1/datasets' /
                                                        result['dataset_id'] / 'bars.parquet')

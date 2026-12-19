@@ -193,11 +193,17 @@ that check succeeds.
 ## U09 saved datasets
 
 Open Drift with your existing workspace root and select a ticker under Saved
-data. Search filters tickers, and More datasets pages through the catalog.
+data. Search matches a full or partial ticker across the catalog. Results are ordered
+by acquisition time, newest first. Use More datasets to see the next results and
+Clear to show all tickers again. Unavailable downloads remain visible when their
+verified catalog metadata matches.
 The result shows the requested and observed ranges, coverage and missing
-sessions. The chart and OHLCV table show the same page of up to 100 rows.
-Missing sessions break the chart line. Previous and Next navigate table pages.
-Download Parquet exports the verified artifact. Data lineage includes the
+sessions. The chart shows the entire saved range, and missing sessions break the line.
+Point to a session or use the Inspect session slider with the arrow keys, Home
+and End. The chart updates the OHLCV values and highlights the matching row.
+Scroll the table to see all saved bars and use the headings to sort it.
+Export Parquet downloads the verified artifact. The completed download also
+offers Open saved result and Export Parquet for that specific dataset. Data lineage includes the
 source page count, timestamp contract and Parquet SHA-256. A key is unnecessary
 for browsing after restart.
 
@@ -270,3 +276,46 @@ instructions and run `NODE_PATH="$tools/node_modules" node ui/tests/coverage.cjs
 With `SCREENSHOTS` set to an output directory, the script saves desktop and
 narrow dark screenshots. Set `BEFORE_REF` to the commit before the coverage
 change to also capture the original download result.
+
+## Recover a temporarily unavailable download status
+
+If a status request fails, Drift checks again after 1, 2, 4 and 8 seconds.
+Each job request has a ten-second timeout. **Check status** starts another
+bounded check if the service stays unavailable. Starting a second download
+is disabled while the first outcome is uncertain. If cancellation cannot
+be confirmed, Drift checks the worker and offers Cancel again if still active.
+
+The tab remembers an opaque job ID or submission identifier until the outcome
+is known. The identifier lets a reload find an already completed submission
+without repeating the download. If session storage is unavailable, this
+identifier survives only while the page stays open. Active and interrupted
+jobs remain discoverable from the workspace after reload.
+
+For an offline browser check with the U10 Playwright setup, run
+`NODE_PATH="$tools/node_modules" node ui/tests/status_recovery.cjs`.
+The check drops responses after submission and cancellation, simulates
+a transient failure and a sustained outage, and verifies the final catalog.
+
+
+## Accessibility fixture check
+
+The skip link and each view's heading provide keyboard entry points. After
+reviewing a request, press Tab to reach Download and save. When a download
+finishes, use Open saved result and Tab through the actions, coverage and
+session slider. The chart announces the selected session when the slider
+changes. The table provides all saved bars and keeps the dates visible when
+you scroll sideways.
+
+Run the synthetic accessibility check with Node, Chrome, Playwright Core and
+axe-core:
+
+```sh
+a11y_tools=$(mktemp -d /tmp/drift-a11y.XXXXXX)
+npm install --prefix "$a11y_tools" --ignore-scripts playwright-core@1.66.1 axe-core@4.11.1
+NODE_PATH="$a11y_tools/node_modules" node ui/tests/accessibility.cjs
+```
+
+This checks both themes, a 320 CSS pixel viewport, 200% text size, keyboard
+and emulated touch, plus the browser's accessibility tree. For a spoken
+screen-reader check, repeat the workflow with VoiceOver or NVDA and listen
+for focus, validation errors, recovery and the selected bar's values.

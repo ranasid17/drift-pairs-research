@@ -63,8 +63,10 @@ async function run() {
     await page.reload();
     await state('Waiting for the provider');
     const search = page.waitForResponse(response => response.url().includes('/api/v1/datasets?'));
+    await page.getByRole('link', {name: 'Saved data', exact: true}).click();
     await page.click('#library-search');
     assert.equal((await search).status(), 200);
+    await page.getByRole('link', {name: 'New download', exact: true}).click();
     await state('Waiting for the provider');
     await page.click('#cancel');
     await state('Download cancelled');
@@ -76,6 +78,7 @@ async function run() {
     await shot('pending');
     await state('Download cancelled');
     await download('NVDA');
+    await page.locator('#connection-panel summary').click();
     await page.click('#disconnect');
     await state('Download cancelled');
     assert.deepEqual(await pending(), []);
@@ -99,8 +102,8 @@ async function run() {
     await state('Downloading');
     assert.equal((await pending())[0].job_id, original.job_id);
     await state('Download saved');
-    assert.match(await page.innerText('#active-request'), /NVDA/);
-    assert.match(await page.innerText('#download-status'), /20 rows across 2 pages/);
+    assert.match(await page.innerText('#download-ticker'), /NVDA/);
+    assert.equal(await page.innerText('#download-rows'), '20');
     assert.deepEqual(await pending(), []);
     execFileSync(python, ['-c', `
 import sqlite3, sys
@@ -131,7 +134,8 @@ with sqlite3.connect(sys.argv[1]) as db:
     await page.click('#interrupted button');
     await page.getByRole('button', {name: 'New request'}).waitFor();
     assert.equal((await pending())[0].state, 'interrupted');
-    await page.getByRole('button', {name: /NVDA.*20 rows/}).click();
+    await page.getByRole('link', {name: 'Saved data', exact: true}).click();
+    await page.getByRole('button', {name: /NVDA/}).click();
     await page.waitForSelector('#dataset-rows tr');
     assert.deepEqual(errors, []);
     console.log('Orderly shutdown, corrupt checkpoint refusal and prior dataset readback passed');

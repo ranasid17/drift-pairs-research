@@ -69,6 +69,11 @@ class DownloadFlowTests(ConnectionTests):
                 time.sleep(.01)
             self.assertEqual(result['state'], 'completed', result)
             self.assertEqual(result['result']['ticker'], 'NVDA')
+            lookup = {'HTTP_X_SUBMISSION_KEY': 'fixture-flow-token-1'}
+            self.assertEqual(self.call('jobs', **lookup)[1]['submitted_job'], job['job_id'])
+            self.assertIsNone(self.call('jobs', HTTP_X_SUBMISSION_KEY='never-submitted-token')[1]['submitted_job'])
+            self.assertEqual(self.call('jobs', HTTP_COOKIE='', **lookup)[0], 403)
+            self.assertEqual(self.call('jobs', HTTP_X_SUBMISSION_KEY='short')[0], 400)
             parquet = Path(result['result']['location'])
             self.assertEqual(pq.read_table(parquet).num_rows, result['result']['row_count'])
             self.assertTrue(parquet.is_relative_to(self.root))
