@@ -1,5 +1,5 @@
 (() => {
-  let selected = null, offset = 0, nextOffset = null, cursor = null;
+  let cursor = null, selection = 0;
   const $ = id => document.getElementById(id);
   async function get(path) {
     const response = await fetch('/api/v1/datasets' + path);
@@ -35,10 +35,12 @@
     svg.replaceChildren();
     const values = rows.filter(row => row.close !== null).map(row => Number(row.close)).filter(Number.isFinite);
     $('dataset-chart-label').textContent = values.length ?
-      'Close price on this page · range ' + Math.min(...values) + '–' + Math.max(...values) +
+      'Close price across the saved range · ' + Math.min(...values) + '–' + Math.max(...values) +
       ' · gaps indicate missing sessions' : 'No close prices to chart.';
     if (!values.length) return;
     const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+    const days = rows.map(row => Date.parse(row.session_date));
+    const range = days.at(-1) - days[0];
     let segment = [];
     function flush() {
       if (!segment.length) return;
@@ -50,54 +52,55 @@
     rows.forEach((row, index) => {
       if (index && missing.some(day => day > rows[index - 1].session_date && day < row.session_date)) flush();
       if (row.close == null) { flush(); return; }
-      const x = rows.length === 1 ? 400 : 20 + index * 760 / (rows.length - 1);
+      const x = range ? 20 + (days[index] - days[0]) * 760 / range : 400;
       const y = 170 - (Number(row.close) - min) / span * 150;
       segment.push(x + ',' + y);
       const point = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      point.setAttribute('cx', x); point.setAttribute('cy', y); point.setAttribute('r', '3');
+      point.setAttribute('cx', x); point.setAttribute('cy', y); point.setAttribute('r', rows.length > 100 ? '1.5' : '3');
       point.setAttribute('fill', 'var(--chart-line)');
       const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
       title.textContent = row.session_date + ': ' + row.close; point.append(title); svg.append(point);
     });
     flush();
   }
-  async function page() {
-    try {
-      const result = await get('/' + selected.id + '/bars?offset=' + offset);
-      $('dataset-rows').replaceChildren();
-      for (const row of result.items) {
-        const tr = document.createElement('tr');
-        for (const key of ['session_date', 'open', 'high', 'low', 'close', 'volume']) {
-          const td = document.createElement('td');
-          const value = row[key];
-          td.textContent = value == null ? '—' : key === 'session_date' ? value :
-            value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
-          tr.append(td);
-        }
-        $('dataset-rows').append(tr);
+  function showBars(rows, missing) {
+    const table = document.createDocumentFragment();
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      for (const key of ['session_date', 'open', 'high', 'low', 'close', 'volume']) {
+        const td = document.createElement('td');
+        const value = row[key];
+        td.textContent = value == null ? '—' : key === 'session_date' ? value :
+          value.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+        tr.append(td);
       }
-      draw(result.items, selected.coverage.missing_sessions);
-      nextOffset = result.next_offset;
-      $('dataset-prev').disabled = offset === 0;
-      $('dataset-next').disabled = nextOffset === null;
-      $('dataset-page').textContent = selected.row_count ? 'Rows ' + (offset + 1) + '–' + (offset + result.items.length) + ' of ' + selected.row_count + '. Chart shows this page.' : 'No bars were returned for this request.';
-    } catch (error) { $('dataset-page').textContent = error.message; }
+      table.append(tr);
+    }
+    $('dataset-rows').replaceChildren(table);
+    $('dataset-table').scrollTop = 0;
+    draw(rows, missing);
+    $('dataset-page').textContent = rows.length ? rows.length + ' saved rows. Scroll the table to explore.' :
+      'No bars were returned for this request.';
   }
   async function open(id) {
+    const current = ++selection;
+    $('library-status').textContent = 'Loading saved history…';
     try {
-      selected = await get('/' + id); offset = 0;
+      const [selected, result] = await Promise.all([get('/' + id), get('/' + id + '/bars?view=full')]);
+      if (current !== selection) return;
       $('dataset-view').hidden = false;
       $('dataset-title').textContent = selected.ticker + ' · vendor daily bars, unadjusted';
       $('dataset-summary').textContent = 'Requested ' + selected.start + ' through ' + selected.end + '. Observed ' + (selected.observed_start || 'no rows') + (selected.observed_end ? ' through ' + selected.observed_end : '') + '. Acquired ' + (selected.acquired_at ? new Date(selected.acquired_at).toLocaleString() : 'unknown') + '.';
       renderCoverage($('dataset-coverage'), selected, selected.coverage, selected.coverage_runs);
       $('dataset-lineage').textContent = selected.page_count + ' source pages · daily contract ' + selected.daily_contract + ' · Parquet SHA-256 ' + selected.parquet_hash;
       $('dataset-export').href = '/api/v1/datasets/' + id + '/parquet';
-      await page();
+      showBars(result.items, selected.coverage.missing_sessions);
+      $('library-status').textContent = '';
       $('dataset-title').scrollIntoView({block:'nearest'});
-    } catch (error) { $('library-status').textContent = error.message; }
+    } catch (error) {
+      if (current === selection) $('library-status').textContent = error.message;
+    }
   }
-  $('dataset-prev').onclick = () => { offset = Math.max(0, offset - 100); page(); };
-  $('dataset-next').onclick = () => { if (nextOffset !== null) { offset = nextOffset; page(); } };
   $('library-search').onclick = () => list();
   $('library-more').onclick = () => list(true);
   window.addEventListener('drift-dataset-saved', () => list());
