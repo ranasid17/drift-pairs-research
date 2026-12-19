@@ -119,6 +119,11 @@ async function run() {
     const saved = page.locator('#dataset-coverage');
     await page.locator('#dataset-coverage-label').click();
     await saved.getByText('501 of 743 sessions available').waitFor();
+    assert.deepEqual(await page.locator('#dataset-summary dt').allTextContents(),
+      ['Requested', 'Observed', 'Acquired']);
+    assert.equal(await page.locator('#dataset-requested').innerText(), 'From 2024-01-04 to 2026-12-18');
+    assert.equal(await page.locator('#dataset-observed').innerText(), 'From 2024-12-18 to 2026-12-17');
+    assert(await page.locator('#dataset-acquired time').getAttribute('datetime'));
     assert.equal(await saved.innerText(), completedCoverage);
     await page.locator('#dataset-coverage-label').click();
     await page.locator('#dataset-rows tr').last().waitFor();
@@ -177,6 +182,7 @@ async function run() {
     await result.click();
     await page.locator('#dataset-page').getByText('No bars were returned.').waitFor();
     assert.equal(await page.locator('#dataset-chart').isVisible(), false);
+    assert.equal(await page.locator('#dataset-observed').innerText(), 'No rows returned');
     await page.getByRole('link', {name: 'New download', exact: true}).click();
     await download('2024-01-04', '2024-01-05');
     assert.match(await panel.innerText(), /0 of 2 sessions available/);

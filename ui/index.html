@@ -82,8 +82,10 @@ label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
   border:0;background:transparent;color:var(--text);font-size:.9rem;font-weight:400;overflow-wrap:anywhere}
 button.library-row:hover{background:var(--raised);filter:none}
 .library-ticker{color:var(--accent);font-weight:700;overflow-wrap:anywhere}
-.library-time,.library-rows{color:var(--muted)}
-.library-range time{white-space:nowrap}
+.library-rows,.metadata-label{color:var(--muted)}
+.library-meta{display:grid;gap:.12rem}
+.metadata-label{font-size:.82em;font-weight:600}
+.date-range time{white-space:nowrap}
 .library-coverage{text-transform:capitalize}
 .library-coverage.partial{color:var(--warning)}
 .library-unavailable .library-ticker{color:var(--muted)}
@@ -92,9 +94,12 @@ button.library-row:hover{background:var(--raised);filter:none}
 @media(max-width:740px){
   #library-controls{flex-wrap:nowrap}
   .library-row{grid-template-columns:minmax(4rem,.8fr) minmax(0,2fr);gap:.3rem .65rem}
-  .library-time{font-size:.82rem}
 }
 #dataset-view{margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem}
+#dataset-summary{display:grid;gap:.35rem;margin:.75rem 0 1rem;font-size:.9rem}
+#dataset-summary div{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.45rem;align-items:baseline}
+#dataset-summary dt{font-weight:600;color:var(--muted)}
+#dataset-summary dd{margin:0;overflow-wrap:anywhere}
 #dataset-table{max-height:26rem}
 .scroll{overflow:auto}
 table{border-collapse:separate;border-spacing:0;width:100%}
@@ -205,7 +210,12 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button>
 <p id="dataset-status" role="status"></p>
 <div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><a id="dataset-export" class="button-link secondary">Export Parquet</a></div>
-<p id="dataset-summary"></p><details id="dataset-coverage-box"><summary id="dataset-coverage-label">Coverage</summary><div id="dataset-coverage" class="coverage-panel"></div></details>
+<dl id="dataset-summary">
+<div><dt>Requested</dt><dd id="dataset-requested" class="date-range"></dd></div>
+<div><dt>Observed</dt><dd id="dataset-observed" class="date-range"></dd></div>
+<div><dt>Acquired</dt><dd id="dataset-acquired"></dd></div>
+</dl>
+<details id="dataset-coverage-box"><summary id="dataset-coverage-label">Coverage</summary><div id="dataset-coverage" class="coverage-panel"></div></details>
 <p id="dataset-chart-label" class="muted"></p><svg id="dataset-chart" role="img" aria-label="Daily close prices in US dollars" aria-describedby="dataset-chart-label dataset-inspect-help"></svg>
 <p id="dataset-inspect-help" class="muted" hidden>Use the slider or the arrow keys to inspect a session. The table lists each saved bar.</p>
 <label id="dataset-inspect">Inspect session<input id="dataset-session" aria-describedby="dataset-inspect-help dataset-values" type="range" min="0" max="0" value="0"></label>
