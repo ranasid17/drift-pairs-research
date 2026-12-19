@@ -193,7 +193,10 @@ that check succeeds.
 ## U09 saved datasets
 
 Open Drift with your existing workspace root and select a ticker under Saved
-data. Search filters tickers, and More datasets pages through the catalog.
+data. Search matches a full or partial ticker across the catalog. Results are ordered
+by acquisition time, newest first. Use More datasets to see the next results and
+Clear to show all tickers again. Unavailable downloads remain visible when their
+verified catalog metadata matches.
 The result shows the requested and observed ranges, coverage and missing
 sessions. The chart shows the entire saved range, and missing sessions break the line.
 Point to a session or use the Inspect session slider with the arrow keys, Home
