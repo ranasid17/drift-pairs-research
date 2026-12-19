@@ -349,7 +349,10 @@ class Application:
         item = re.fullmatch(r'/api/v1/jobs/([a-f0-9]{32})(?:/(cancel|resume))?', path)
         try:
             if path == '/api/v1/jobs' and method == 'GET':
-                return self.response(start, '200 OK', {'items': self.jobs.pending()})
+                result = {'items': self.jobs.pending()}
+                if 'HTTP_X_SUBMISSION_KEY' in env:
+                    result['submitted_job'] = self.jobs.submitted_job(env['HTTP_X_SUBMISSION_KEY'])
+                return self.response(start, '200 OK', result)
             if item and method == 'GET' and item[2] is None:
                 result = self.jobs.status(item[1])
                 if result['state'] == 'completed':
