@@ -59,6 +59,7 @@ ui/*
 !ui/index.html
 !ui/connection.js
 !ui/library.js
+!ui/coverage.js
 !ui/requirements-ui.lock
 # Defense in depth for sensitive names even inside an allowed code directory.
 **/.git

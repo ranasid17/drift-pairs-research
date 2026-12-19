@@ -22,7 +22,7 @@ if not __package__:
 from ui.jobs import JobError, JobWorker
 from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for
 from ui.connection import FixtureAdapter
-from ui.download_store import read_download, DownloadError
+from ui.download_store import read_download, DownloadError, coverage_runs
 from ui import library
 from drift_data.provider.transport import Policy
 
@@ -189,7 +189,7 @@ class Application:
             return self.onboard(env, start, path, session_id)
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
-        if path in ('/', '/connection.js', '/library.js'):
+        if path in ('/', '/connection.js', '/library.js', '/coverage.js'):
             name, mime = ('index.html', 'text/html') if path == '/' else (path[1:], 'text/javascript')
             data = (UI_ROOT / name).read_bytes()
             start('200 OK', [('Content-Type', mime + '; charset=utf-8'), ('Content-Length', str(len(data))),
@@ -229,6 +229,7 @@ class Application:
                         with source:
                             yield from iter(lambda: source.read(65536), b'')
                     return env['wsgi.file_wrapper'](source, 65536) if 'wsgi.file_wrapper' in env else chunks()
+                info['coverage_runs'] = coverage_runs(info['start'], info['end'], info['coverage'])
                 return self.response(start, '200 OK', info)
             except library.DatasetNotFound:
                 return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
@@ -356,6 +357,7 @@ class Application:
                     result['result'] = {key: manifest[key] for key in
                                         ('ticker', 'start', 'end', 'observed_start', 'observed_end',
                                          'row_count', 'page_fingerprints')}
+                    result['coverage_runs'] = coverage_runs(manifest['start'], manifest['end'], result['coverage'])
                     result['result']['location'] = str(self.workspace / 'downloads/v1/datasets' /
                                                        result['dataset_id'] / 'bars.parquet')
                 return self.response(start, '200 OK', result)

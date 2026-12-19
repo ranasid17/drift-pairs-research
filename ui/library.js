@@ -89,7 +89,7 @@
       $('dataset-view').hidden = false;
       $('dataset-title').textContent = selected.ticker + ' · vendor daily bars, unadjusted';
       $('dataset-summary').textContent = 'Requested ' + selected.start + ' through ' + selected.end + '. Observed ' + (selected.observed_start || 'no rows') + (selected.observed_end ? ' through ' + selected.observed_end : '') + '. Acquired ' + (selected.acquired_at ? new Date(selected.acquired_at).toLocaleString() : 'unknown') + '.';
-      $('dataset-coverage').textContent = 'Coverage: ' + selected.coverage.outcome + '. Missing sessions: ' + (selected.coverage.missing_sessions.join(', ') || 'None') + '.';
+      renderCoverage($('dataset-coverage'), selected, selected.coverage, selected.coverage_runs);
       $('dataset-lineage').textContent = selected.page_count + ' source pages · daily contract ' + selected.daily_contract + ' · Parquet SHA-256 ' + selected.parquet_hash;
       $('dataset-export').href = '/api/v1/datasets/' + id + '/parquet';
       await page();
