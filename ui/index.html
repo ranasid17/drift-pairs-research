@@ -1,52 +1,89 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drift data workspace</title><style>
-:root{font:16px system-ui;color:#152b31;background:#f4f7f4}body{margin:0}header{background:#153e3a;color:white;padding:1.5rem max(5%,calc((100% - 1100px)/2))}main{max-width:1100px;margin:auto;padding:1.5rem}.banner{background:#fff3cd;padding:1rem;border-radius:8px}section{background:white;border:1px solid #d9e4de;border-radius:12px;padding:1.3rem;margin:1rem 0}h1,h2{margin:.2rem 0 .7rem}p{line-height:1.5}button,input,select{font:inherit;padding:.6rem;border-radius:6px;border:1px solid #91a6a0}button{background:#145f50;color:white;cursor:pointer;margin:.25rem}button.secondary{background:white;color:#17483f}label{display:inline-grid;gap:.3rem;margin:.4rem}#request{display:flex;flex-wrap:wrap;align-items:end;gap:.25rem}#request button{margin:.4rem}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{text-align:left;border-bottom:1px solid #e0e9e2;padding:.5rem} .scroll{overflow:auto}svg{width:100%;height:190px;background:#f3f8f5} .muted{color:#526960} :focus-visible{outline:3px solid #e8a322;outline-offset:2px}
-
-:root{--chart-line:#14775f;--chart-cursor:#526960}
-:root[data-theme="dark"]{--chart-line:#80e2b8;--chart-cursor:#d3e9df;color-scheme:dark;color:#e4eee9;background:#101b1a}
-:root[data-theme="dark"] section{background:#1b2b29;border-color:#4c6560}
-:root[data-theme="dark"] .banner{background:#54451c;color:#fff2bf}
-:root[data-theme="dark"] button.secondary{background:#203632;color:#dcf5e8}
-:root[data-theme="dark"] td,:root[data-theme="dark"] th{border-color:#526b65}
-:root[data-theme="dark"] svg{background:#263c38}
-:root[data-theme="dark"] .muted{color:#c1d4ce}
-:root[data-theme="dark"] input,:root[data-theme="dark"] select{background:#1b2b29;color:#e4eee9}
+:root {
+  color-scheme: light;
+  --canvas:#eef2f7; --surface:#fff; --raised:#f5f7fb; --border:#c0cad8;
+  --text:#152239; --muted:#485971; --accent:#174eaa; --on-accent:#fff;
+  --tint:#e6efff; --warning:#885607; --warning-bg:#fff0d4; --error:#a32036;
+  --control:#71849f; --chart-line:var(--accent); --chart-cursor:var(--muted);
+  font:16px/1.5 system-ui,sans-serif;
+  color:var(--text); background:var(--canvas);
+  font-variant-numeric:tabular-nums;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas:#0e1117; --surface:#171c25; --raised:#1d2532; --border:#323b4b;
+  --text:#f1f4fa; --muted:#adb9ca; --accent:#87b6ff; --on-accent:#0e1727;
+  --tint:#233550; --warning:#efb667; --warning-bg:#33291e; --error:#f87171;
+  --control:#75839a;
+}
 *{box-sizing:border-box}
-header,.line,.controls{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
-header,.line{justify-content:space-between}
-header{padding-block:1.25rem}
-header h1{font-size:1.6rem;margin:0}
-header label{display:flex;align-items:center}
-header select{color:inherit;background:#204c47}
-main{padding-top:.5rem}
-h2{font-size:1.2rem;margin:0}
-section p{margin:.55rem 0 1rem}
-section p:empty{display:none}
+body{margin:0}
+header{background:var(--surface);border-bottom:1px solid var(--border)}
+.shell,main{max-width:1160px;margin:auto;padding:1rem 1.5rem}
+.shell,.line,.controls,nav,.actions{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.shell,.line{justify-content:space-between}
+.shell h1{font-size:1.6rem;letter-spacing:-.045em;margin:0}
+.shell label{display:flex;align-items:center;font-size:.88rem}
+nav{gap:.25rem}
+nav a{color:var(--muted);text-decoration:none;border-radius:5px;padding:.52rem .75rem;font-weight:600}
+nav a[aria-current="page"]{color:var(--accent);background:var(--tint)}
+section{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1.25rem;margin:0 0 1rem;min-width:0}
+h2,h3{line-height:1.25;margin:0 0 .4rem}
+h2{font-size:1.35rem}
+h3{font-size:1.1rem}
+p{margin:.55rem 0 .9rem}
+p:empty{display:none}
+a{color:var(--accent)}
+button,input,select,.button-link{font:inherit;border-radius:5px;padding:.5rem .75rem;min-height:42px}
+input,select{background:var(--surface);color:var(--text);border:1px solid var(--control)}
+button,.button-link{background:var(--accent);color:var(--on-accent);cursor:pointer;border:1px solid transparent;font-weight:600}
+.button-link{display:inline-flex;align-items:center;text-decoration:none}
+button.secondary,.button-link.secondary{background:var(--surface);color:var(--text);border-color:var(--control)}
+button:hover:not(:disabled),.button-link:hover{filter:brightness(.91)}
+button:disabled{cursor:default;opacity:.66}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
 .controls{align-items:end}
-.controls label,.controls button,.line button{margin:0}
-.controls label{flex:1 1 150px;min-width:0;font-weight:550;font-size:.92rem}
-.controls input{width:100%;min-width:0;font-weight:400}
-.controls button,.controls input{height:44px}
+.controls label{flex:1 1 145px;min-width:0}
+.controls input{width:100%;min-width:0}
 #auth label{flex-basis:240px}
-.keybox{display:flex;gap:6px}
-.keybox input{flex:1}
-#state{font-size:.9rem;border-radius:2rem;background:#edf2f0;color:#37554c;padding:.35rem .85rem;font-weight:600}
-#state.online{background:#d7f6e3;color:#125236}
-#instrument,#review{border-left:4px solid var(--chart-line);background:#1482660d;padding:.8rem 1rem;margin:1rem 0 0;line-height:1.6}
-#dataset-export{display:inline-block;padding:.65rem;color:#075b49;font-weight:600}
-:root[data-theme="dark"] #dataset-export{color:#a7edcd}
-#review p{margin:.3rem 0}
-#review h3{margin:0}
-.problem{color:#ac2626;font-weight:550;margin:1rem 0 0}
-:root[data-theme="dark"] .problem{color:#ffb5ae}
-:root[data-theme="dark"] button:not(.secondary){color:#102621;background:#89e6bb}
-#dataset-table{max-height:26rem;overflow:auto}
-#dataset-table th{position:sticky;top:0;background:#fff}
-:root[data-theme="dark"] #dataset-table th{background:#1b2b29}
-#activity{overflow-wrap:anywhere;border-left:4px solid var(--chart-line)}
-#recovery article{border-top:1px solid #91a6a0;padding-top:.6rem;margin-top:.8rem}
-#recovery article p{margin:.35rem 0}
-.coverage-panel{--missing:#b67c32;--coverage-border:#697e74;border:1px solid var(--coverage-border);border-radius:10px;padding:1rem;margin:1rem 0}
-:root[data-theme="dark"] .coverage-panel{--missing:#eab96e;--coverage-border:#849c95}
+.keybox{display:flex;gap:.4rem}
+#state{font-size:.85rem;font-weight:600;color:var(--muted);background:var(--raised);padding:.25rem .65rem;border-radius:5px}
+#state.online{color:var(--accent);background:var(--tint)}
+#fixture{margin:0 0 1rem}
+.banner{color:var(--warning);background:var(--warning-bg);border:1px solid var(--border);padding:.7rem .9rem;border-radius:6px}
+#connection-panel{margin-bottom:1rem}
+#connection-panel section{margin:0}
+#connection-panel summary{display:flex;justify-content:space-between;align-items:center;gap:.75rem}
+#connection-panel summary::before{content:"▸";color:var(--accent)}
+#connection-panel[open] summary::before{content:"▾"}
+#connection-panel summary strong{margin-right:auto}
+#instrument,#review{border-left:3px solid var(--accent);background:var(--raised);padding:.75rem 1rem;margin-top:1rem}
+#review p{margin:.35rem 0}
+.problem{color:var(--error);font-weight:550;overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+#activity{overflow-wrap:anywhere;border-left:3px solid var(--accent)}
+#recovery article{border-top:1px solid var(--border);padding-top:.65rem;margin-top:.75rem}
+#library-list{display:grid;gap:.45rem;margin:.8rem 0}
+#library-list button{text-align:left}
+#dataset-view{margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem}
+#dataset-table{max-height:26rem}
+.scroll{overflow:auto}
+table{border-collapse:separate;border-spacing:0;width:100%}
+td,th{white-space:nowrap;text-align:left;border-bottom:1px solid var(--border);padding:.4rem .55rem}
+#dataset-table :is(td,th):not(:first-child){text-align:right}
+#dataset-table th{position:sticky;top:0;background:var(--raised);z-index:1}
+#dataset-table th button{min-height:32px;padding:.2rem .35rem;color:var(--text);background:transparent}
+#dataset-table tr.selected td{background:var(--tint)}
+svg{width:100%;height:190px;background:var(--raised);display:block;border-radius:5px}
+#dataset-chart{height:230px;touch-action:pan-y}
+#dataset-inspect{display:flex;align-items:center;gap:.75rem;margin:.4rem 0}
+#dataset-session{flex:1;min-width:0;padding:0;min-height:32px;accent-color:var(--accent)}
+#dataset-values{min-height:1.5em;margin:.35rem 0 .75rem}
+#dataset-lineage,#download-lineage{overflow-wrap:anywhere}
+summary{cursor:pointer;padding:.55rem 0;color:var(--accent);font-weight:600}
+[hidden]{display:none!important}
+.coverage-panel{--missing:var(--warning);--coverage-border:var(--border);border:1px solid var(--coverage-border);border-radius:10px;padding:1rem;margin:1rem 0}
 .coverage-panel h3{margin:0 0 .5rem;font-size:1rem}
 .coverage-timeline{position:relative;height:1.4rem;border:1px solid var(--coverage-border);margin:.7rem 0 .3rem;overflow:hidden}
 .coverage-timeline span{position:absolute;inset-block:0}
@@ -62,23 +99,21 @@ section p:empty{display:none}
 .coverage-ranges p{margin:0;font-size:.9rem}
 .coverage-panel a{color:var(--chart-line)}
 .coverage-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.25rem 1rem;padding-left:1.25rem;font-variant-numeric:tabular-nums}
-button:disabled{cursor:wait;opacity:.72}
-[hidden]{display:none!important}
-summary{cursor:pointer;padding:.75rem 0}
-:focus-visible{outline:3px solid #1264ce;outline-offset:3px}
-header :focus-visible,:root[data-theme="dark"] :focus-visible{outline-color:#ffbf47}
+
 @media(max-width:640px){
-main{padding:.55rem .8rem}section{padding:1rem}header{padding:1rem;gap:.6rem}
-header h1{font-size:1.2rem}header label{font-size:.8rem;margin:0}
-header select{padding:.4rem} .controls label{flex-basis:100%}
-.controls>button{width:100%} .line{gap:.5rem}
+.shell,main{padding:.75rem}
+section{padding:.85rem}
+nav{order:3;width:100%}
+nav a{padding:.45rem .6rem;font-size:.9rem}
+.controls label{flex-basis:100%}
+.controls>button{width:100%}
 }
 </style></head><body>
-<header><h1>Drift data workspace</h1><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
+<header><div class="shell"><h1>Drift</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#saved">Saved data</a><a href="#pilot">Pilot data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
 <main>
 <p id="fixture" class="banner" hidden><strong>Offline fixture</strong> · Use only a demo key. All provider responses are simulated.</p>
-<section>
-<div class="line"><h2>Massive connection</h2><span id="state" role="status">Checking session…</span></div>
+<div id="page-new">
+<details id="connection-panel" open><summary><strong>Massive connection</strong><span id="state" role="status">Checking session…</span></summary><section>
 <p class="muted" id="notice"></p>
 <form id="auth" class="controls" hidden autocomplete="off" novalidate>
 <label for="key"><span id="key-label">Massive API key</span>
@@ -88,7 +123,7 @@ header select{padding:.4rem} .controls label{flex-basis:100%}
 </form>
 <button id="disconnect" class="secondary" hidden>Disconnect</button>
 <p id="auth-error" class="problem" role="alert" tabindex="-1"></p>
-</section>
+</section></details>
 <section id="recovery" hidden>
 <h2>Interrupted downloads</h2>
 <p>The service stopped before these jobs finished. Resume checks saved pages and continues the original request. Nothing starts automatically.</p>
@@ -115,21 +150,29 @@ header select{padding:.4rem} .controls label{flex-basis:100%}
 <h2 id="activity-title">Download progress</h2>
 <p id="active-request"></p>
 <p id="download-status" role="status"></p>
+<div class="actions" id="download-result" hidden><a id="open-result" class="button-link" href="#saved">Open saved result</a><a id="export-result" class="button-link secondary">Export Parquet</a></div>
 <div id="download-coverage" class="coverage-panel" hidden></div>
+<details id="download-lineage-box" hidden><summary>Data lineage</summary><p id="download-lineage"></p></details>
 <button id="cancel" class="secondary" hidden>Cancel download</button>
 </section>
-<section><h2>Saved data</h2><p>Vendor daily bars, unadjusted. Prices can jump at splits.</p>
+</div>
+<section id="page-saved" hidden><h2>Saved data</h2><p>Vendor daily bars, unadjusted. Prices can jump at splits.</p>
 <label>Filter by ticker <input id="library-filter" maxlength="16" autocomplete="off"></label><button id="library-search" class="secondary">Search</button>
 <div id="library-list"></div><p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button>
-<div id="dataset-view" hidden><h3 id="dataset-title"></h3><p id="dataset-summary"></p><div id="dataset-coverage" class="coverage-panel"></div>
-<p id="dataset-chart-label"></p><svg id="dataset-chart" viewBox="0 0 800 190" role="img" aria-label="Close prices for the entire saved dataset"></svg>
+<p id="dataset-status" role="status"></p>
+<div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><a id="dataset-export" class="button-link secondary">Export Parquet</a></div>
+<p id="dataset-summary"></p><details id="dataset-coverage-box"><summary id="dataset-coverage-label">Coverage</summary><div id="dataset-coverage" class="coverage-panel"></div></details>
+<p id="dataset-chart-label" class="muted"></p><svg id="dataset-chart" role="img" aria-label="Daily close prices in US dollars"></svg>
+<label id="dataset-inspect">Inspect session<input id="dataset-session" type="range" min="0" max="0" value="0"></label>
+<p id="dataset-values" aria-live="polite"></p>
 <p id="dataset-page" role="status"></p>
 <div id="dataset-table" class="scroll" role="region" aria-label="Saved daily bars" tabindex="0"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="dataset-rows"></tbody></table></div>
 
-<a id="dataset-export">Download Parquet</a><details><summary>Data lineage</summary><p id="dataset-lineage"></p></details></div>
-<hr><p>Existing local XOM/XLE pilot data</p><button id="show-real">View pilot</button><button class="secondary" id="empty-library" hidden>Show empty library</button></section>
-<details><summary>Explore the simulated download workflow</summary><section><h2>Simulate a download</h2><p>Simulated — no provider request. No key is entered or stored.</p><button id="connect">Simulate connection</button><span id="connection" role="status">Not connected</span><form id="request"><label>Ticker <input id="ticker" required value="AAPL" maxlength="12"></label><label>Start date <input id="start" type="date" required value="2026-10-01"></label><label>End date <input id="end" type="date" required value="2026-10-31"></label><button>Review simulation</button></form><div id="summary" aria-live="polite"></div><div id="actions" hidden><button id="run">Simulate download</button><button class="secondary" id="rate">Show rate limit</button><button class="secondary" id="denial">Show access denial</button><button class="secondary" id="empty">Show empty result</button><button class="secondary" id="gap">Show missing-data result</button></div><p id="job" role="status"></p></section></details>
-<section id="viewer" hidden><h2 id="viewer-title"></h2><p id="coverage"></p><label>Instrument <select id="symbol"><option>XOM</option><option>XLE</option></select></label><label id="basis-label">Price basis <select id="basis"><option value="raw">Raw prices</option><option value="split">Split-adjusted prices</option></select></label><svg id="chart" viewBox="0 0 800 190" preserveAspectRatio="none" role="img" aria-label="Close price chart"></svg><label style="display:block">Select session <input id="session-slider" type="range" min="0" max="0" value="0" disabled style="width:100%;box-sizing:border-box" aria-label="Select trading session"></label><p id="chart-values" aria-live="polite">Select a session to inspect OHLCV.</p><p class="muted">Hover over the chart or use the slider to inspect a session. Daily close prices. Gaps break the line. Volume is unadjusted. Table shows the first 20 rows; prices are rounded to four decimal places and volume to two.</p><div class="scroll"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="rows"></tbody></table></div><details><summary>Dataset details</summary><p id="details"></p></details></section></main><script>
+<details><summary>Data lineage</summary><p id="dataset-lineage"></p></details></div>
+</section>
+<div id="page-pilot" hidden><section><h2>Pilot data</h2><p>Inspect the local XOM and XLE pilot.</p><button id="show-real">View pilot</button></section>
+<details id="simulator" hidden><summary>Explore the simulated download workflow</summary><section><h2>Simulate a download</h2><p>Simulated — no provider request. No key is entered or stored.</p><button id="connect">Simulate connection</button><span id="connection" role="status">Not connected</span><form id="request"><label>Ticker <input id="ticker" required value="AAPL" maxlength="12"></label><label>Start date <input id="start" type="date" required value="2026-10-01"></label><label>End date <input id="end" type="date" required value="2026-10-31"></label><button>Review simulation</button></form><div id="summary" aria-live="polite"></div><div id="actions" hidden><button id="run">Simulate download</button><button class="secondary" id="rate">Show rate limit</button><button class="secondary" id="denial">Show access denial</button><button class="secondary" id="empty">Show empty result</button><button class="secondary" id="gap">Show missing-data result</button></div><p id="job" role="status"></p></section></details>
+<section id="viewer" hidden><h2 id="viewer-title"></h2><p id="coverage"></p><label>Instrument <select id="symbol"><option>XOM</option><option>XLE</option></select></label><label id="basis-label">Price basis <select id="basis"><option value="raw">Raw prices</option><option value="split">Split-adjusted prices</option></select></label><svg id="chart" viewBox="0 0 800 190" preserveAspectRatio="none" role="img" aria-label="Close price chart"></svg><label style="display:block">Select session <input id="session-slider" type="range" min="0" max="0" value="0" disabled style="width:100%;box-sizing:border-box" aria-label="Select trading session"></label><p id="chart-values" aria-live="polite">Select a session to inspect OHLCV.</p><p class="muted">Hover over the chart or use the slider to inspect a session. Daily close prices. Gaps break the line. Volume is unadjusted. Table shows the first 20 rows; prices are rounded to four decimal places and volume to two.</p><div class="scroll"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="rows"></tbody></table></div><details><summary>Dataset details</summary><p id="details"></p></details></section></div></main><script>
 const $=id=>document.getElementById(id);
 const themeQuery=window.matchMedia('(prefers-color-scheme: dark)');
 let theme='system';
@@ -140,13 +183,25 @@ function applyTheme(){document.documentElement.dataset.theme=theme==='system'?(t
 $('theme').onchange=()=>{theme=$('theme').value;try { localStorage.setItem('drift-theme',theme); } catch (_) {} applyTheme();};
 themeQuery.addEventListener('change',applyTheme);
 applyTheme();
+function routeWorkspace() {
+  const route = location.hash.slice(1).split('/')[0];
+  const tab = ['saved', 'pilot'].includes(route) ? route : 'new';
+  for (const link of document.querySelectorAll('nav a')) {
+    const active = link.hash === '#' + tab;
+    document.getElementById('page-' + link.hash.slice(1)).hidden = !active;
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+window.addEventListener('hashchange', routeWorkspace);
+routeWorkspace();
 let mode='real', connected=false, chartRows=[], viewRequest=0;
 
 function formatValue(value,volume=false){return value==null?'Missing':Number(value).toLocaleString('en-US',{maximumFractionDigits:volume?2:4})}
 function selectSession(index){if(!chartRows.length)return;index=Math.max(0,Math.min(chartRows.length-1,index));let r=chartRows[index], slider=$('session-slider');slider.value=index;slider.setAttribute('aria-valuetext',r.session_date);$('chart-values').textContent=`${r.session_date} · Open ${formatValue(r.open)} · High ${formatValue(r.high)} · Low ${formatValue(r.low)} · Close ${formatValue(r.close)} · Volume ${formatValue(r.volume,true)}`;let cursor=$('chart-cursor');if(cursor){let x=index*800/Math.max(1,chartRows.length-1);cursor.setAttribute('x1',x);cursor.setAttribute('x2',x)}}
 $('session-slider').oninput=e=>selectSession(Number(e.target.value));$('chart').onpointermove=e=>{let rect=e.currentTarget.getBoundingClientRect();if(rect.width&&chartRows.length)selectSession(Math.round(Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width))*(chartRows.length-1)))};
 const fixture=[{session_date:'2026-10-01',open:'100',high:'102',low:'99',close:'101',volume:'1200'},{session_date:'2026-10-02',open:'101',high:'103',low:'100',close:null,volume:'0'},{session_date:'2026-10-05',open:'102',high:'104',low:'101',close:'103',volume:'1300'}];
-$('connect').onclick=()=>{connected=true;$('connection').textContent='Simulated connection ready';};$('empty-library').onclick=()=>{$('library-status').textContent='Sample empty library: no saved datasets.';$('viewer').hidden=true};$('show-real').onclick=()=>{mode='real';$('library-status').textContent='Existing local XOM/XLE dataset selected.';show()};
+$('connect').onclick=()=>{connected=true;$('connection').textContent='Simulated connection ready';};$('show-real').onclick=()=>{mode='real';show()};
 $('request').onsubmit=e=>{e.preventDefault();if($('start').value>$('end').value){$('summary').textContent='Start date must be before end date.';return}if(!connected){$('summary').textContent='Simulate a connection first.';return}$('summary').textContent=`Review: ${$('ticker').value.toUpperCase()}, ${$('start').value} through ${$('end').value}, daily, unadjusted. Simulated only; nothing will be saved.`;$('actions').hidden=false};
 $('run').onclick=()=>{$('job').textContent='Simulated: downloading…';setTimeout(()=>{$('job').textContent='Simulated download complete. Sample result only; no data saved.';mode='sample';show()},900)};$('rate').onclick=()=>{$('job').textContent='Simulated rate limit: wait and retry.'};$('denial').onclick=()=>{$('job').textContent='Simulated access denied: check your subscription or try another request.'};$('empty').onclick=()=>{$('job').textContent='Simulated empty result: no rows returned. Try another date range.';mode='empty';show()};$('gap').onclick=()=>{$('job').textContent='Sample result includes a missing close.';mode='sample';show()};$('symbol').onchange=()=>show();$('basis').onchange=()=>show();
 async function show(){ const request=++viewRequest;$('viewer').hidden=false;$('basis-label').hidden=mode!=='real';let rows, meta;if(mode==='real'){try{let d=await (await fetch('/api/v1/pilot/2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f/bars?symbol='+$('symbol').value+'&basis='+$('basis').value)).json();if(request!==viewRequest)return;if(d.error)throw Error(d.error.message);rows=d.rows;meta=d.dataset;$('viewer-title').textContent='Existing local data — '+d.symbol;$('coverage').textContent=rows.length?`${rows.length} rows. Observed ${rows[0].session_date} through ${rows.at(-1).session_date}. Requested pilot interval: 2024-12-09 through 2026-12-08.`:'No rows found.';$('details').textContent=($('basis').value==='split'?'Split-adjusted prices; unadjusted volume. ':'Unadjusted prices and volume. ')+'Dataset '+meta+'; accepted daily pilot. Historical availability and vendor-event completeness are not independently guaranteed.'}catch(e){if(request!==viewRequest)return;$('coverage').textContent=e.message;$('rows').replaceChildren();$('chart').replaceChildren();$('chart-values').textContent='No data to display.';return}}else{rows=mode==='empty'?[]:fixture;$('viewer-title').textContent='Synthetic sample result';$('coverage').textContent=rows.length?'3 sample rows; one close is missing. No data was downloaded.':'Sample empty result; no data was downloaded.';$('details').textContent='Synthetic fixture';}
