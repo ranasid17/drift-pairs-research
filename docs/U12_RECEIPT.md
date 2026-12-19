@@ -1,8 +1,8 @@
 # U12 release review · December 18, 2026
 
-**Decision pending.** Sid has not yet performed the [eight-step demo](U12_DEMO.md).
-The live receipt and explicit owner decision remain open. No release has
-been published. Vinay's feedback has not been recorded.
+**Decision pending.** Sid completed live AMD downloads and reported successful
+key entry, ticker validation and cancellation. The remaining
+[demo checks](U12_DEMO.md), release decision and Vinay feedback are pending.
 
 ## Candidate and scope
 
@@ -41,18 +41,42 @@ the actual revision and image used for the live run.
   [interruption](../ui/screenshots/u12-interrupted.png) and
   [offline reopening](../ui/screenshots/u12-reopened.png).
 
+## Live AMD receipt · December 18, 2026
+
+Sid reported successful connection, ticker validation and cancellation.
+Verified the three saved Docker artifacts against their sanitized provider
+pages. The review container image was
+`sha256:6f730bdfacd05d0c08bb96b9043669d488f5ea951dd29c0af53a1e5e9e62e898`.
+The source commit for that image was not independently confirmed.
+
+| Requested dates | Observed dates | Rows / expected sessions | Coverage |
+| --- | --- | --- | --- |
+| 2025-01-04 through 2025-01-05 | None | 0 / 0 | Empty weekend |
+| 2026-01-04 through 2026-12-18 | 2026-01-05 through 2026-12-17 | 241 / 242 | Partial, December 18 missing |
+| 2024-01-04 through 2026-12-18 | 2024-12-18 through 2026-12-17 | 501 / 743 | Partial, 241 leading sessions and one trailing session missing |
+
+Each response had one page and no continuation link. The longest result
+contained 501 unique dates and no interior gaps. Its first bar matches
+[Massive's rolling two-year history window](https://massive.com/knowledge-base/article/how-much-historical-stock-data-does-massive-have)
+for Stocks Basic. The plan was not independently verified. Both nonempty
+requests completed around 7:46–7:47 p.m. ET, before
+[Massive's documented 8:15 p.m. ET end-of-day availability](https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data)
+on Stocks Basic. The likely causes and the dense list of dates are tracked
+in [coverage display follow-up #69](https://github.com/ranasid17/drift-quant/issues/69).
+
 ## Sid review
 
-- [ ] Complete steps 1–7 on the candidate with a personal key and a non-pilot ticker.
+- [x] Connect with a personal key, validate a non-pilot ticker and download live AMD bars.
+- [ ] Confirm the live app revision, review the chart and table, export Parquet
+  and reopen the saved result after restart while disconnected.
 - [ ] Complete step 8 with the labeled fixture, including cancellation and resume.
 - [ ] Confirm the candidate checks passed and review [known limits](UI_LIMITATIONS.md).
 - [ ] Record **accepted** or **changes requested** and the applicable limitations.
 
 The [U09 review](https://github.com/ranasid17/drift-quant/pull/65) records an
 earlier live NVDA result. Local verification reopened that 21-row artifact.
-It predates changes to the service, job handling and packaging. A fresh
-candidate download is required. Leave credentials, private paths and raw
-files out of the review.
+The AMD receipt above records the newer live result. Leave credentials,
+private paths and raw files out of the review.
 
 Record this information on [#55](https://github.com/ranasid17/drift-quant/issues/55)
 or its draft PR. Obtain the regular image ID after launch with
