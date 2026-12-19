@@ -1,5 +1,6 @@
 """Bounded reads from the catalog of published daily downloads."""
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 import json
 import re
@@ -7,7 +8,7 @@ import sqlite3
 
 import pyarrow.parquet as pq
 
-from .download_store import DownloadError, read_download
+from .download_store import DownloadError, read_catalog_manifest, read_download
 
 PAGE_SIZE = 100
 # Even five calendar years of daily bars cannot exceed this row cap.
@@ -24,33 +25,74 @@ def identifier(value):
     return value
 
 
+CATALOG_PAGE_SIZE = 50
+UNDATED = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def acquisition_time(manifest):
+    """Normalize acquisition times before comparing offsets or fractional seconds."""
+    times = []
+    for value in manifest['retrieved_at']:
+        instant = datetime.fromisoformat(value)
+        if instant.tzinfo is None:
+            raise ValueError('Acquisition time has no offset.')
+        times.append(instant.astimezone(timezone.utc))
+    return max(times, default=UNDATED)
+
+
 def catalog(root, cursor=None, ticker=None):
     base = Path(root) / 'downloads' / 'v1'
     db_path = base / 'catalog.sqlite3'
-    if any(p.is_symlink() for p in (base.parent, base, db_path)):
-        raise DownloadError('Invalid catalog.')
-    if not db_path.exists():
-        return {'items': [], 'next_cursor': None}
-    if cursor:
+    if cursor is not None:
         identifier(cursor)
     if ticker and not re.fullmatch(r'[A-Z0-9.\-]{1,16}', ticker):
         raise ValueError('Invalid ticker filter.')
+    if any(p.is_symlink() for p in (base.parent, base, db_path, base / 'datasets')):
+        raise DownloadError('Invalid catalog.')
+    if not db_path.exists():
+        return {'items': [], 'next_cursor': None}
     try:
+        entries = []
         with closing(sqlite3.connect(db_path.as_uri() + '?mode=ro', uri=True)) as db:
-            rows = db.execute('SELECT id FROM datasets WHERE id > ? ORDER BY id LIMIT 51',
-                              (cursor or '',)).fetchall()
-        items = []
-        for (dataset_id,) in rows[:50]:
-            try:
-                metadata = dataset(root, dataset_id)
-            except DownloadError:
-                items.append({'id': dataset_id, 'unavailable': True})
-                continue
-            if not ticker or ticker in metadata['ticker']:
-                items.append(metadata)
-        return {'items': items, 'next_cursor': rows[49][0] if len(rows) > 50 else None}
+            for dataset_id, manifest_hash in db.execute('SELECT id, manifest_hash FROM datasets'):
+                identifier(dataset_id)
+                try:
+                    manifest = read_catalog_manifest(base / 'datasets' / dataset_id, dataset_id, manifest_hash)
+                    symbol = manifest['ticker']
+                    if not isinstance(symbol, str):
+                        raise ValueError('Invalid catalog ticker.')
+                    acquired = acquisition_time(manifest)
+                except (DownloadError, KeyError, TypeError, ValueError, OverflowError):
+                    # Unknown metadata is only shown in the unfiltered catalog.
+                    if not ticker:
+                        entries.append((UNDATED, dataset_id, None))
+                    continue
+                if not ticker or ticker in symbol:
+                    entries.append((acquired, dataset_id, symbol))
     except (sqlite3.Error, OSError):
         raise DownloadError('Catalog unavailable.') from None
+
+    # Python's sort is stable, so equal acquisition times retain ascending IDs.
+    entries.sort(key=lambda item: item[1])
+    entries.sort(key=lambda item: item[0], reverse=True)
+    offset = 0
+    if cursor:
+        for index, (_, dataset_id, _) in enumerate(entries):
+            if dataset_id == cursor:
+                offset = index + 1
+                break
+        else:
+            raise ValueError('Catalog changed. Search again.')
+    page = entries[offset:offset + CATALOG_PAGE_SIZE + 1]
+    items = []
+    for _, dataset_id, symbol in page[:CATALOG_PAGE_SIZE]:
+        try:
+            if symbol is None:
+                raise DownloadError('Dataset is unavailable.')
+            items.append(dataset(root, dataset_id))
+        except (DownloadError, DatasetNotFound):
+            items.append({'id': dataset_id, 'ticker': symbol, 'unavailable': True})
+    return {'items': items, 'next_cursor': items[-1]['id'] if len(page) > CATALOG_PAGE_SIZE else None}
 
 
 def dataset(root, dataset_id):
@@ -69,10 +111,11 @@ def dataset(root, dataset_id):
     manifest = read_download(root, dataset_id)
     target = Path(root) / 'downloads' / 'v1' / 'datasets' / dataset_id
     coverage = json.loads((target / 'coverage.json').read_bytes())
+    acquired = acquisition_time(manifest)
     return {'id': dataset_id, 'ticker': manifest['ticker'], 'start': manifest['start'],
             'end': manifest['end'], 'observed_start': manifest['observed_start'],
             'observed_end': manifest['observed_end'], 'row_count': manifest['row_count'],
-            'acquired_at': max(manifest['retrieved_at'], default=None),
+            'acquired_at': acquired.isoformat() if acquired != UNDATED else None,
             'coverage': coverage, 'page_count': len(manifest['page_fingerprints']),
             'parquet_hash': manifest['parquet_hash'], 'daily_contract': manifest['daily_contract']}
 

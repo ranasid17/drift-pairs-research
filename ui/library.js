@@ -1,38 +1,87 @@
 (() => {
-  let cursor = null, selection = 0;
+  let cursor = null, filter = '', catalogRequest = 0, selection = 0;
   const $ = id => document.getElementById(id);
+  const savedTime = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'});
   async function get(path) {
     const response = await fetch('/api/v1/datasets' + path);
     const body = await response.json();
     if (!response.ok) throw Error(body.error?.message || 'Dataset unavailable.');
     return body;
   }
-  async function list(more = false) {
-    try {
-      if (!more) { cursor = null; $('library-list').replaceChildren(); }
-      const query = new URLSearchParams();
-      if (cursor) query.set('cursor', cursor);
-      const filter = $('library-filter').value.trim().toUpperCase();
-      if (filter) query.set('ticker', filter);
-      const page = await get('?' + query);
-      for (const item of page.items) {
-        const button = document.createElement('button');
-        button.className = 'secondary';
-        button.textContent = item.unavailable ? 'Unavailable dataset' :
-          item.ticker + ' · ' + item.start + ' to ' + item.end + ' · ' + item.row_count + ' rows · ' + item.coverage.outcome;
-        button.disabled = !!item.unavailable;
-        button.onclick = () => {
-          const hash = '#saved/' + item.id;
-          if (location.hash === hash) open(item.id);
-          else location.hash = hash;
-        };
-        $('library-list').append(button);
+
+  function catalogRow(item) {
+    const row = document.createElement('li');
+    const content = document.createElement(item.unavailable ? 'div' : 'button');
+    content.className = 'library-row';
+    function cell(tag, className, value) {
+      const node = document.createElement(tag);
+      node.className = className;
+      node.textContent = value;
+      content.append(node);
+      return node;
+    }
+    cell('span', 'library-ticker', item.ticker || 'Unknown ticker');
+    if (item.unavailable) {
+      content.classList.add('library-unavailable');
+      cell('span', '', 'Unavailable dataset');
+    } else {
+      content.type = 'button';
+      cell('span', '', item.start + ' to ' + item.end);
+      const stats = cell('span', 'library-stats', '');
+      const coverage = cell('span', 'library-coverage ' + item.coverage.outcome, item.coverage.outcome);
+      const rows = cell('span', 'library-rows', item.row_count + (item.row_count === 1 ? ' row' : ' rows'));
+      stats.append(rows, ' · ', coverage);
+      if (item.acquired_at) {
+        cell('time', 'library-time', savedTime.format(new Date(item.acquired_at))).dateTime = item.acquired_at;
+      } else {
+        cell('span', 'library-time', 'Acquisition time unknown');
       }
+      content.onclick = () => {
+        const hash = '#saved/' + item.id;
+        if (location.hash === hash) open(item.id);
+        else location.hash = hash;
+      };
+    }
+    row.append(content);
+    return row;
+  }
+
+  async function list(more = false) {
+    const results = $('library-list'), moreButton = $('library-more'), status = $('library-status');
+    if (more && (!cursor || moreButton.disabled)) return;
+    const request = ++catalogRequest;
+    if (!more) {
+      cursor = null;
+      moreButton.hidden = true;
+      results.replaceChildren();
+    }
+    moreButton.disabled = true;
+    results.setAttribute('aria-busy', 'true');
+    status.textContent = more ? 'Loading more datasets…' : 'Loading saved downloads…';
+    status.classList.remove('problem');
+    const query = new URLSearchParams();
+    if (cursor) query.set('cursor', cursor);
+    if (filter) query.set('ticker', filter);
+    try {
+      const page = await get('?' + query);
+      if (request !== catalogRequest) return;
+      results.append(...page.items.map(catalogRow));
       cursor = page.next_cursor;
-      $('library-more').hidden = !cursor;
-      $('library-status').textContent = $('library-list').children.length ? '' :
-        cursor ? 'No matches on this page. Select More datasets.' : 'No saved datasets found.';
-    } catch (error) { $('library-status').textContent = error.message; }
+      moreButton.hidden = !cursor;
+      const count = results.children.length;
+      status.textContent = count ? count + (count === 1 ? ' dataset shown.' : ' datasets shown.') :
+        filter ? 'No saved datasets match “' + filter + '”.' : 'No saved downloads yet.';
+    } catch {
+      if (request !== catalogRequest) return;
+      status.textContent = more ? 'Could not load more datasets. Retry or start a new search.' :
+        'Could not search saved data. Check the ticker and local service, then try again.';
+      status.classList.add('problem');
+    } finally {
+      if (request === catalogRequest) {
+        results.removeAttribute('aria-busy');
+        moreButton.disabled = false;
+      }
+    }
   }
   const columns = ['session_date', 'open', 'high', 'low', 'close', 'volume'];
   const headers = [...document.querySelectorAll('#dataset-table th')];
@@ -244,7 +293,16 @@
     }
   }
   window.addEventListener('hashchange', openFromRoute);
-  $('library-search').onclick = () => list();
+  $('library-controls').onsubmit = event => {
+    event.preventDefault();
+    filter = $('library-filter').value.trim().toUpperCase();
+    list();
+  };
+  $('library-clear').onclick = () => {
+    $('library-filter').value = filter = '';
+    $('library-filter').focus();
+    list();
+  };
   $('library-more').onclick = () => list(true);
   window.addEventListener('drift-dataset-saved', () => list());
   list();

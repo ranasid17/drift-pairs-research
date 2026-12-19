@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import exchange_calendars
 from test_provider_adapter import ProviderTests, reference, response, module
 from test_download_store import result_fixture
+from catalog_fixture import seed
 from ui import library
 from ui.app import Application
 from ui.download_store import publish_download, DownloadError, coverage_runs
@@ -47,6 +48,24 @@ class LibraryTests(unittest.TestCase):
         path.write_bytes(b'broken')
         self.assertEqual(self.request('/api/v1/datasets/' + dataset_id + '/bars')[0], 409)
         self.assertTrue(library.catalog(self.root)['items'][0]['unavailable'])
+
+    def test_catalog_sorts_and_filters_before_paging(self):
+        fixture = seed(self.root)
+        ordered = [entry['id'] for entry in fixture['sorted']]
+        first = library.catalog(self.root)
+        second = library.catalog(self.root, cursor=first['next_cursor'])
+        self.assertEqual(len(first['items']), 50)
+        self.assertEqual([item['id'] for item in first['items'] + second['items']], ordered)
+        self.assertIsNone(second['next_cursor'])
+        self.assertEqual(first['items'][1], {'id': fixture['unavailable'], 'ticker': 'AAPL',
+                                            'unavailable': True})
+        matched = library.catalog(self.root, ticker='BRK.')
+        self.assertEqual([item['id'] for item in matched['items']], ordered[-2:])
+        self.assertIsNone(matched['next_cursor'])
+        filtered = library.catalog(self.root, ticker='AAPL')
+        extra = library.catalog(self.root, cursor=filtered['next_cursor'], ticker='AAPL')
+        self.assertEqual([item['id'] for item in filtered['items'] + extra['items']], ordered[:-2])
+        self.assertEqual(self.request('/api/v1/datasets?cursor=' + matched['items'][0]['id'] + '&ticker=AAPL')[0], 400)
 
     def test_coverage_runs_follow_scheduled_sessions(self):
         # Friday through Tuesday has three sessions. The weekend cannot split a gap.
