@@ -229,6 +229,13 @@
     arrow.setAttribute('aria-hidden', 'true');
     button.append(arrow);
     header.replaceChildren(button);
+    if (i > 0) button.onfocus = () => {
+      const buttonBounds = button.getBoundingClientRect();
+      const frozenEdge = headers[0].getBoundingClientRect().right;
+      if (buttonBounds.left < frozenEdge + 3) {
+        table.scrollLeft -= frozenEdge + 3 - buttonBounds.left;
+      }
+    };
     button.onclick = () => {
       direction = sortColumn === i ? -direction : 1;
       sortColumn = i;

@@ -139,6 +139,13 @@ async function run() {
       }));
       await page.locator('#dataset-view').scrollIntoViewIfNeeded();
       await shot('accessibility-mobile-dark.png');
+      await region.getByRole('button',{name:'Volume',exact:true}).focus();
+      const openColumn = region.getByRole('button',{name:'Open',exact:true});
+      await openColumn.focus();
+      assert(await openColumn.evaluate(el => {
+        const date = el.closest('tr').firstElementChild.getBoundingClientRect();
+        return el.getBoundingClientRect().left >= date.right;
+      }), 'The focused sort button must clear the frozen date column.');
     }
 
     await page.setViewportSize({width:1280,height:900});
