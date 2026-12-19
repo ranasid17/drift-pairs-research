@@ -295,3 +295,27 @@ For an offline browser check with the U10 Playwright setup, run
 `NODE_PATH="$tools/node_modules" node ui/tests/status_recovery.cjs`.
 The check drops responses after submission and cancellation, simulates
 a transient failure and a sustained outage, and verifies the final catalog.
+
+
+## Accessibility fixture check
+
+The skip link and each view's heading provide keyboard entry points. After
+reviewing a request, press Tab to reach Download and save. When a download
+finishes, use Open saved result and Tab through the actions, coverage and
+session slider. The chart announces the selected session when the slider
+changes. The table provides all saved bars and keeps the dates visible when
+you scroll sideways.
+
+Run the synthetic accessibility check with Node, Chrome, Playwright Core and
+axe-core:
+
+```sh
+a11y_tools=$(mktemp -d /tmp/drift-a11y.XXXXXX)
+npm install --prefix "$a11y_tools" --ignore-scripts playwright-core@1.66.1 axe-core@4.11.1
+NODE_PATH="$a11y_tools/node_modules" node ui/tests/accessibility.cjs
+```
+
+This checks both themes, a 320 CSS pixel viewport, 200% text size, keyboard
+and emulated touch, plus the browser's accessibility tree. For a spoken
+screen-reader check, repeat the workflow with VoiceOver or NVDA and listen
+for focus, validation errors, recovery and the selected bar's values.
