@@ -75,6 +75,7 @@ label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
 button.library-row:hover{background:var(--raised);filter:none}
 .library-ticker{color:var(--accent);font-weight:700;overflow-wrap:anywhere}
 .library-time,.library-rows{color:var(--muted)}
+.library-range time{white-space:nowrap}
 .library-coverage{text-transform:capitalize}
 .library-coverage.partial{color:var(--warning)}
 .library-unavailable .library-ticker{color:var(--muted)}
@@ -82,7 +83,7 @@ button.library-row:hover{background:var(--raised);filter:none}
 #library-order{margin:1rem 0 .2rem;color:var(--muted);font-size:.875rem}
 @media(max-width:740px){
   #library-controls{flex-wrap:nowrap}
-  .library-row{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:.3rem .65rem}
+  .library-row{grid-template-columns:minmax(4rem,.8fr) minmax(0,2fr);gap:.3rem .65rem}
   .library-time{font-size:.82rem}
 }
 #dataset-view{margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem}

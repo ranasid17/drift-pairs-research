@@ -26,7 +26,11 @@
       cell('span', '', 'Unavailable dataset');
     } else {
       content.type = 'button';
-      cell('span', '', item.start + ' to ' + item.end);
+      const range = cell('span', 'library-range', '');
+      const start = document.createElement('time'), end = document.createElement('time');
+      start.textContent = start.dateTime = item.start;
+      end.textContent = end.dateTime = item.end;
+      range.append(start, ' to ', end);
       const stats = cell('span', 'library-stats', '');
       const coverage = cell('span', 'library-coverage ' + item.coverage.outcome, item.coverage.outcome);
       const rows = cell('span', 'library-rows', item.row_count + (item.row_count === 1 ? ' row' : ' rows'));
