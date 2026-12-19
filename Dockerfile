@@ -52,7 +52,7 @@ FROM base AS web
 COPY --from=web-build /opt/venv /opt/venv
 WORKDIR /app
 COPY ui/app.py ui/connection.py ui/download_store.py ui/jobs.py ui/library.py ui/provider_adapter.py ./ui/
-COPY ui/index.html ui/connection.js ui/library.js ./ui/
+COPY ui/index.html ui/connection.js ui/library.js ui/coverage.js ./ui/
 RUN install -d -m 0700 -o 10001 -g 10001 /workspace
 USER 10001:10001
 STOPSIGNAL SIGINT

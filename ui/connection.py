@@ -88,8 +88,11 @@ class FixtureAdapter:
                                                        end=(end+timedelta(days=10)).isoformat())
             sessions = calendar.sessions_in_range(start.isoformat(), end.isoformat())
             rows = []
-            for session in sessions[:30]:
-                day = session.date()
+            # AMD reproduces the UAT coverage shape using entirely synthetic bars.
+            days = [session.date() for session in sessions]
+            selected = ([day for day in days if date(2024, 12, 18) <= day <= date(2026, 12, 17)]
+                        if ticker == 'AMD' else days[:30])
+            for day in selected:
                 hour = 21 if day >= date(2026, 12, 7) else 0
                 stamp = datetime.combine(day if hour == 0 else day-timedelta(days=1),
                                          datetime.min.time(), EASTERN) + timedelta(hours=hour)
@@ -109,7 +112,7 @@ class FixtureAdapter:
                     payload['next_url'] = urlsplit(url)._replace(query='cursor=second').geturl()
             return Response(200, {}, json.dumps(payload).encode())
         ticker = url.rsplit('/', 1)[-1]
-        names = {'AAPL': 'Apple Inc.', 'NVDA': 'NVIDIA Corporation', 'SPY': 'SPDR S&P 500 ETF Trust',
+        names = {'AMD': 'Advanced Micro Devices', 'AAPL': 'Apple Inc.', 'NVDA': 'NVIDIA Corporation', 'SPY': 'SPDR S&P 500 ETF Trust',
                  'BRK.B': 'Berkshire Hathaway Inc.', 'XOM': 'Exxon Mobil Corporation',
                  'XLE': 'Energy Select Sector SPDR Fund', 'TEST': 'Unsupported sample'}
         if ticker not in names:
@@ -117,7 +120,7 @@ class FixtureAdapter:
         etf = ticker in ('SPY', 'XLE')
         result = dict(ticker=ticker, name=names[ticker], active=True, market='stocks',
                       locale='us', currency_name='usd', primary_exchange='ARCX' if etf else
-                      'XNAS' if ticker in ('AAPL', 'NVDA') else 'XNYS',
+                      'XNAS' if ticker in ('AMD', 'AAPL', 'NVDA') else 'XNYS',
                       type='ETF' if etf else 'WARRANT' if ticker == 'TEST' else 'CS')
         return Response(200, {}, json.dumps({'status': 'OK', 'results': result}).encode())
 

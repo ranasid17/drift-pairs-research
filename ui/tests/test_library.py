@@ -12,7 +12,7 @@ from test_provider_adapter import ProviderTests, reference, response, module
 from test_download_store import result_fixture
 from ui import library
 from ui.app import Application
-from ui.download_store import publish_download, DownloadError
+from ui.download_store import publish_download, DownloadError, coverage_runs
 
 
 class LibraryTests(unittest.TestCase):
@@ -47,6 +47,20 @@ class LibraryTests(unittest.TestCase):
         path.write_bytes(b'broken')
         self.assertEqual(self.request('/api/v1/datasets/' + dataset_id + '/bars')[0], 409)
         self.assertTrue(library.catalog(self.root)['items'][0]['unavailable'])
+
+    def test_coverage_runs_follow_scheduled_sessions(self):
+        # Friday through Tuesday has three sessions. The weekend cannot split a gap.
+        self.assertEqual(coverage_runs('2025-01-03', '2025-01-07', {
+            'expected_sessions': 3, 'missing_sessions': ['2025-01-03', '2025-01-06'],
+        }), [
+            {'start': '2025-01-03', 'end': '2025-01-06', 'count': 2, 'missing': True},
+            {'start': '2025-01-07', 'end': '2025-01-07', 'count': 1, 'missing': False},
+        ])
+        dataset_id, _ = publish_download(self.root, result_fixture())
+        status, _, payload = self.request('/api/v1/datasets/' + dataset_id)
+        self.assertEqual(status, 200)
+        self.assertEqual([run['count'] for run in json.loads(payload)['coverage_runs']], [4, 1, 1])
+        self.assertNotIn('coverage_runs', library.catalog(self.root)['items'][0])
 
     def test_empty_result(self):
         dataset_id, _ = publish_download(self.root, result_fixture([]))

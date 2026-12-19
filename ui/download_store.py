@@ -1,7 +1,7 @@
 """Publish complete U04 daily page chains as immutable local downloads."""
 from contextlib import closing
 from dataclasses import asdict
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, localcontext
 import fcntl
 import hashlib
@@ -35,6 +35,29 @@ SCHEMA = pa.schema([
       for name in ('open', 'high', 'low', 'close', 'volume')],
     pa.field('source_ref', pa.string(), nullable=False),
 ])
+
+
+def scheduled_sessions(start, end):
+    calendar = exchange_calendars.get_calendar(
+        'XNYS', start=(start - timedelta(days=10)).isoformat(),
+        end=(end + timedelta(days=10)).isoformat())
+    return [stamp.date() for stamp in calendar.sessions_in_range(start.isoformat(), end.isoformat())]
+
+
+def coverage_runs(start, end, coverage):
+    """Group by adjacent scheduled sessions, including across market closures."""
+    if not coverage['expected_sessions']:
+        return []
+    missing = set(coverage['missing_sessions'])
+    runs = []
+    for session in scheduled_sessions(date.fromisoformat(start), date.fromisoformat(end)):
+        day = session.isoformat()
+        absent = day in missing
+        if not runs or runs[-1]['missing'] != absent:
+            runs.append({'start': day, 'end': day, 'count': 0, 'missing': absent})
+        runs[-1]['end'] = day
+        runs[-1]['count'] += 1
+    return runs
 
 
 def _number(value):
@@ -114,8 +137,7 @@ def publish_download(root, result, *, lock_timeout=None):
     if (sum(page.row_count for page in chain.pages) != chain.row_count
             or chain.empty != (chain.row_count == 0)):
         raise DownloadError('Page chain row count mismatch.')
-    calendar = exchange_calendars.get_calendar('XNYS', start=(request.start - timedelta(days=10)).isoformat(), end=(request.end + timedelta(days=10)).isoformat())
-    expected = {stamp.date() for stamp in calendar.sessions_in_range(request.start.isoformat(), request.end.isoformat())}
+    expected = set(scheduled_sessions(request.start, request.end))
     if set(rows) - expected:
         raise DownloadError('Bar falls outside an expected session.')
     ordered = [rows[day] for day in sorted(rows)]
