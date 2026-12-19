@@ -253,8 +253,14 @@
     renderRecovery();
   }
 
+  const checkStatus = document.createElement('button');
+  checkStatus.id = 'check-status';
+  checkStatus.textContent = 'Check status';
+  checkStatus.hidden = true;
+  $('cancel').before(checkStatus);
+
   function activity(title, message, request = '', cancellable = false) {
-    $('check-status').hidden = true;
+    checkStatus.hidden = true;
     $('cancel').hidden = !cancellable;
     $('activity').hidden = false;
     $('activity-title').textContent = title;
@@ -277,13 +283,12 @@
       activity(cancelUnconfirmed ? title : 'Status unavailable',
         error?.code === 'ARTIFACT_UNAVAILABLE' ? error.message :
           'Check the local service, then check status to continue tracking this download.', request);
-      $('check-status').hidden = false;
+      checkStatus.hidden = false;
     }
   }
 
-  $('check-status').onclick = () => {
+  checkStatus.onclick = () => {
     failures = 0;
-    $('check-status').hidden = true;
     activity('Checking download status', '', $('active-request').textContent);
     discover(true);
   };
