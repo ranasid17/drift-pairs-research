@@ -10,6 +10,8 @@ import pyarrow.parquet as pq
 from .download_store import DownloadError, read_download
 
 PAGE_SIZE = 100
+# Even five calendar years of daily bars cannot exceed this row cap.
+FULL_VIEW_LIMIT = 2000
 
 
 class DatasetNotFound(LookupError):
@@ -75,10 +77,13 @@ def dataset(root, dataset_id):
             'parquet_hash': manifest['parquet_hash'], 'daily_contract': manifest['daily_contract']}
 
 
-def bars(root, dataset_id, offset=0):
+def bars(root, dataset_id, offset=0, *, full=False):
     if type(offset) is not int or offset < 0:
         raise ValueError('Invalid offset.')
     info = dataset(root, dataset_id)
+    if full and info['row_count'] > FULL_VIEW_LIMIT:
+        raise DownloadError('Saved dataset exceeds the full view limit.')
+    limit = FULL_VIEW_LIMIT + 1 if full else PAGE_SIZE
     path = Path(root) / 'downloads' / 'v1' / 'datasets' / dataset_id / 'bars.parquet'
     rows, skipped = [], 0
     columns = ['session_date', 'open', 'high', 'low', 'close', 'volume']
@@ -87,10 +92,12 @@ def bars(root, dataset_id, offset=0):
             skipped += batch.num_rows
             continue
         chunk = batch.to_pylist()
-        rows.extend(chunk[max(0, offset-skipped):PAGE_SIZE-len(rows)+max(0, offset-skipped)])
+        rows.extend(chunk[max(0, offset-skipped):limit-len(rows)+max(0, offset-skipped)])
         skipped += batch.num_rows
-        if len(rows) >= PAGE_SIZE:
+        if len(rows) >= limit:
             break
+    if full and len(rows) != info['row_count']:
+        raise DownloadError('Saved row count failed verification.')
     for row in rows:
         row['session_date'] = row['session_date'].isoformat()
         for key in ('open', 'high', 'low', 'close', 'volume'):

@@ -58,6 +58,7 @@ async function run() {
 
     await page.goto(url);
     if (!process.env.BEFORE_REF) await connect();
+    assert(await page.locator('#builder').evaluate(el => el.nextElementSibling.id === 'activity'));
     const panel = page.locator('#download-coverage');
     await download('2024-01-04', '2026-12-18');
     assert.match(await panel.innerText(), /501 of 743 sessions available/);
@@ -72,12 +73,33 @@ async function run() {
     assert.equal(await panel.locator('.coverage-dates li:visible').count(), 242);
     await panel.getByText('Exact missing dates (242)').click();
     await shot(page.locator('#activity'), 'coverage-after.png');
+    const historyLink = panel.getByRole('link', {name: /Massive history windows/});
+    const href = await historyLink.getAttribute('href');
+    await page.context().route(href, route => route.fulfill({body: 'Provider documentation fixture'}));
+    const popup = page.waitForEvent('popup');
+    await historyLink.click();
+    const guide = await popup;
+    await guide.waitForURL(href);
+    assert.equal(page.url(), url + '/');
+    await guide.close();
 
     await page.click('#disconnect');
     await page.getByRole('button', {name: /AMD.*501 rows/}).click();
     const saved = page.locator('#dataset-coverage');
     await saved.getByText('501 of 743 sessions available').waitFor();
     assert.equal(await saved.innerText(), await panel.innerText());
+    await page.locator('#dataset-rows tr').last().waitFor();
+    assert.equal(await page.locator('#dataset-rows tr').count(), 501);
+    assert.equal(await page.locator('#dataset-chart circle').count(), 501);
+    const table = page.locator('#dataset-table');
+    assert(await table.evaluate(el => {
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop > 0;
+    }));
+    assert.equal(await table.locator('tbody tr').last().locator('td').first().innerText(), '2026-12-17');
+    assert.equal(await page.locator('#dataset-next, #dataset-prev').count(), 0);
+    await table.evaluate(el => { el.scrollTop = 0; });
+    await shot(page.locator('#dataset-view'), 'saved-full-history.png');
     await page.setViewportSize({width: 375, height: 812});
     await page.selectOption('#theme', 'dark');
     assert(await saved.evaluate(el => el.scrollWidth <= el.clientWidth));

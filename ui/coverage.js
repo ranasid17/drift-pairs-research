@@ -60,11 +60,15 @@ function renderCoverage(container, request, coverage, runs) {
       ' · ' + run.count + (run.count === 1 ? ' session' : ' sessions'), item);
     if (label === 'Before first bar') {
       const note = element('p', 'These dates may be outside your plan’s history window. ', item);
-      const link = element('a', 'Massive history windows', note);
+      const link = element('a', 'Massive history windows (opens in a new tab)', note);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
       link.href = 'https://massive.com/knowledge-base/article/how-much-historical-stock-data-does-massive-have';
     } else if (label === 'After last bar') {
       const note = element('p', 'Recent bars may still be awaiting the provider’s daily update. ', item);
-      const link = element('a', 'Massive daily availability', note);
+      const link = element('a', 'Massive daily availability (opens in a new tab)', note);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
       link.href = 'https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data';
     }
   }

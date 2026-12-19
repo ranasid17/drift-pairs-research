@@ -81,5 +81,10 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(len(first['items']) + len(second['items']), len(rows))
         self.assertEqual(first['items'][-1]['session_date'] < second['items'][0]['session_date'], True)
         self.assertEqual(self.request('/api/v1/datasets/' + dataset_id + '/bars?offset=-1')[0], 400)
+        path = '/api/v1/datasets/' + dataset_id + '/bars'
+        status, _, payload = self.request(path + '?view=full')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(payload), {'items': first['items'] + second['items'], 'next_offset': None})
+        self.assertEqual(self.request(path + '?view=full&offset=100')[0], 400)
 
 if __name__ == '__main__': unittest.main()
