@@ -75,31 +75,24 @@ label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
 #library-controls{display:flex;align-items:end;gap:.5rem;flex-wrap:wrap}
 #library-controls label{flex:0 1 12rem;min-width:0}
 #library-controls input{width:100%;min-width:0}
-#library-list{list-style:none;padding:0;margin:.65rem 0}
-#library-list li + li{border-top:1px solid var(--border)}
-.library-row{display:grid;grid-template-columns:minmax(4rem,.45fr) minmax(0,1.45fr) minmax(0,.85fr) minmax(0,1fr);
-  gap:.55rem;width:100%;align-items:center;text-align:left;padding:.65rem .45rem;
-  border:0;background:transparent;color:var(--text);font-size:.9rem;font-weight:400;overflow-wrap:anywhere}
-button.library-row:hover{background:var(--raised);filter:none}
-.library-ticker{color:var(--accent);font-weight:700;overflow-wrap:anywhere}
-.library-rows,.metadata-label{color:var(--muted)}
-.library-meta{display:grid;gap:.12rem}
-.metadata-label{font-size:.82em;font-weight:600}
-.date-range time{white-space:nowrap}
+#library-table{margin:.65rem 0}
+#library-table table{min-width:30rem}
+#library-table th{background:var(--raised)}
+#library-table td{white-space:normal}
+.library-ticker{background:transparent;color:var(--accent);padding:.3rem;overflow-wrap:anywhere;text-decoration:underline}
+.library-ticker:hover{background:var(--raised);filter:none}
 .library-coverage{text-transform:capitalize}
 .library-coverage.partial{color:var(--warning)}
-.library-unavailable .library-ticker{color:var(--muted)}
-.library-unavailable{color:var(--muted)}
-#library-order{margin:1rem 0 .2rem;color:var(--muted);font-size:.875rem}
-@media(max-width:740px){
-  #library-controls{flex-wrap:nowrap}
-  .library-row{grid-template-columns:minmax(4rem,.8fr) minmax(0,2fr);gap:.3rem .65rem}
-}
+.date-range time{white-space:nowrap}
+#library-order,.table-hint{color:var(--muted);font-size:.875rem}
+@media(max-width:740px){#library-controls{flex-wrap:nowrap}}
 #dataset-view{margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem}
-#dataset-summary{display:grid;gap:.35rem;margin:.75rem 0 1rem;font-size:.9rem}
-#dataset-summary div{display:grid;grid-template-columns:6rem minmax(0,1fr);gap:.45rem;align-items:baseline}
-#dataset-summary dt{font-weight:600;color:var(--muted)}
-#dataset-summary dd{margin:0;overflow-wrap:anywhere}
+#dataset-summary,.lineage-table{margin:.75rem 0 1rem;font-size:.9rem;table-layout:fixed}
+:is(#dataset-summary,.lineage-table) th{width:9rem;color:var(--muted)}
+:is(#dataset-summary,.lineage-table) :is(th,td){white-space:normal;vertical-align:top;overflow-wrap:anywhere}
+.lineage-table code{font-size:.88em;overflow-wrap:anywhere}
+.lineage-table small{display:block;color:var(--muted);margin-top:.25rem;font-size:.86em}
+@media(max-width:640px){:is(#dataset-summary,.lineage-table) th{width:36%}}
 #dataset-table{max-height:26rem}
 .scroll{overflow:auto}
 table{border-collapse:separate;border-spacing:0;width:100%}
@@ -119,8 +112,11 @@ svg{width:100%;height:190px;background:var(--raised);display:block;border-radius
 #dataset-chart{height:230px;touch-action:pan-y}
 #dataset-inspect{display:flex;align-items:center;gap:.75rem;margin:.4rem 0}
 #dataset-session{flex:1;min-width:0;padding:0;min-height:32px;accent-color:var(--accent)}
-#dataset-values{min-height:1.5em;margin:.35rem 0 .75rem}
-#dataset-lineage,#download-lineage{overflow-wrap:anywhere}
+.session-readout{margin:.6rem 0}
+.session-readout caption{text-align:left;font-weight:600;margin-bottom:.35rem}
+.session-readout th{background:var(--raised)}
+.session-readout :is(th,td):not(:first-child),#library-table .row-count{text-align:right}
+.session-readout :is(th,td){padding:.4rem .5rem}
 summary{cursor:pointer;padding:.55rem 0;color:var(--accent);font-weight:600}
 [hidden]{display:none!important}
 .coverage-panel{--missing:var(--warning);--coverage-border:var(--border);border:1px solid var(--coverage-border);border-radius:10px;padding:1rem;margin:1rem 0}
@@ -186,7 +182,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p id="request-error" class="problem" role="alert" tabindex="-1"></p>
 <p id="instrument" role="status"></p>
 <div id="review" hidden tabindex="-1" role="region" aria-labelledby="review-title" aria-describedby="period"><h3 id="review-title">Request preview</h3><p id="period"></p>
-<p>Vendor daily bars, unadjusted · Parquet</p><p id="destination"></p>
+<p>Vendor daily bars · Unadjusted · Parquet</p><p id="destination"></p>
 <p class="muted">This preview expires in 10 minutes.</p><button id="download" type="button">Download and save</button></div>
 </section>
 <section id="activity" hidden>
@@ -195,41 +191,72 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p id="download-status"></p>
 <div class="actions" id="download-result" hidden><a id="open-result" class="button-link" href="#saved">Open saved result</a><a id="export-result" class="button-link secondary">Export Parquet</a></div>
 <div id="download-coverage" class="coverage-panel" hidden></div>
-<details id="download-lineage-box" hidden><summary>Data lineage</summary><p id="download-lineage"></p></details>
+<details id="download-lineage-box" hidden><summary>Data lineage</summary><table class="lineage-table" aria-label="Download data lineage"><tbody id="download-lineage"></tbody></table></details>
 <button id="cancel" class="secondary" hidden>Cancel download</button>
 </section>
 </div>
-<section id="page-saved" hidden><h2 id="saved-title" tabindex="-1">Saved data</h2><p>Vendor daily bars, unadjusted. Prices can jump at splits.</p>
+<section id="page-saved" hidden><h2 id="saved-title" tabindex="-1">Saved data</h2><p>Vendor daily bars · Unadjusted. Prices can jump at splits.</p>
 <form id="library-controls" role="search" aria-label="Saved data">
 <label>Filter by ticker <input id="library-filter" maxlength="16" autocomplete="off" spellcheck="false"></label>
 <button id="library-search" type="submit" class="secondary">Search</button>
 <button id="library-clear" type="button" class="secondary">Clear</button>
 </form>
 <p id="library-order">Newest acquisitions first</p>
-<ul id="library-list" aria-label="Saved datasets"></ul>
+<p id="library-table-hint" class="table-hint" hidden>Scroll sideways to see all columns.</p>
+<div id="library-table" class="scroll" role="region" aria-label="Saved datasets" aria-describedby="library-table-hint" tabindex="0" hidden>
+<table aria-label="Saved datasets"><thead><tr><th scope="col">Ticker</th><th scope="col">Requested</th><th scope="col" class="row-count">Rows</th><th scope="col">Coverage</th><th scope="col">Acquired</th></tr></thead><tbody id="library-list"></tbody></table></div>
 <p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button>
 <p id="dataset-status" role="status"></p>
 <div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><a id="dataset-export" class="button-link secondary">Export Parquet</a></div>
-<dl id="dataset-summary">
-<div><dt>Requested</dt><dd id="dataset-requested" class="date-range"></dd></div>
-<div><dt>Observed</dt><dd id="dataset-observed" class="date-range"></dd></div>
-<div><dt>Acquired</dt><dd id="dataset-acquired"></dd></div>
-</dl>
+<table id="dataset-summary" aria-label="Dataset dates"><tbody>
+<tr><th scope="row">Requested</th><td id="dataset-requested" class="date-range"></td></tr>
+<tr><th scope="row">Observed</th><td id="dataset-observed" class="date-range"></td></tr>
+<tr><th scope="row">Acquired</th><td id="dataset-acquired"></td></tr>
+</tbody></table>
 <details id="dataset-coverage-box"><summary id="dataset-coverage-label">Coverage</summary><div id="dataset-coverage" class="coverage-panel"></div></details>
 <p id="dataset-chart-label" class="muted"></p><svg id="dataset-chart" role="img" aria-label="Daily close prices in US dollars" aria-describedby="dataset-chart-label dataset-inspect-help"></svg>
 <p id="dataset-inspect-help" class="muted" hidden>Use the slider or the arrow keys to inspect a session. The table lists each saved bar.</p>
 <label id="dataset-inspect">Inspect session<input id="dataset-session" aria-describedby="dataset-inspect-help dataset-values" type="range" min="0" max="0" value="0"></label>
-<p id="dataset-values"></p>
+<p id="dataset-values" class="sr-only"></p>
+<div id="dataset-readout" class="scroll session-readout" role="region" aria-label="Selected session" tabindex="0" hidden><table><caption>Selected session</caption><thead><tr><th scope="col">Date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead><tbody><tr id="dataset-readout-row"></tr></tbody></table></div>
 <p id="dataset-page" role="status"></p>
 <p id="dataset-table-hint" class="muted" hidden>Scroll the table sideways to see all columns.</p>
 <div id="dataset-table" class="scroll" role="region" aria-label="Saved daily bars" aria-describedby="dataset-table-hint" tabindex="0"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="dataset-rows"></tbody></table></div>
 
-<details><summary>Data lineage</summary><p id="dataset-lineage"></p></details></div>
+<details><summary>Data lineage</summary><table class="lineage-table" aria-label="Saved data lineage"><tbody id="dataset-lineage"></tbody></table></details></div>
 </section>
 <div id="page-pilot" hidden><section><h2 id="pilot-title" tabindex="-1">Pilot data</h2><p>Inspect the local XOM and XLE pilot.</p><button id="show-real">View pilot</button></section>
 <details id="simulator" hidden><summary>Explore the simulated download workflow</summary><section><h2>Simulate a download</h2><p>Simulated — no provider request. No key is entered or stored.</p><button id="connect">Simulate connection</button><span id="connection" role="status">Not connected</span><form id="request"><label>Ticker <input id="ticker" required value="AAPL" maxlength="12"></label><label>Start date <input id="start" type="date" required value="2026-10-01"></label><label>End date <input id="end" type="date" required value="2026-10-31"></label><button>Review simulation</button></form><div id="summary" aria-live="polite"></div><div id="actions" hidden><button id="run">Simulate download</button><button class="secondary" id="rate">Show rate limit</button><button class="secondary" id="denial">Show access denial</button><button class="secondary" id="empty">Show empty result</button><button class="secondary" id="gap">Show missing-data result</button></div><p id="job" role="status"></p></section></details>
-<section id="viewer" hidden><h2 id="viewer-title"></h2><p id="coverage"></p><label>Instrument <select id="symbol"><option>XOM</option><option>XLE</option></select></label><label id="basis-label">Price basis <select id="basis"><option value="raw">Raw prices</option><option value="split">Split-adjusted prices</option></select></label><svg id="chart" viewBox="0 0 800 190" preserveAspectRatio="none" role="img" aria-label="Close price chart"></svg><label style="display:block">Select session <input id="session-slider" aria-describedby="chart-values" type="range" min="0" max="0" value="0" disabled style="width:100%;box-sizing:border-box" aria-label="Select trading session"></label><p id="chart-values">Select a session to inspect OHLCV.</p><p class="muted">Hover over the chart or use the slider to inspect a session. Daily close prices. Gaps break the line. Volume is unadjusted. Table shows the first 20 rows; prices are rounded to four decimal places and volume to two.</p><div class="scroll" role="region" aria-label="Pilot daily bars" tabindex="0"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="rows"></tbody></table></div><details><summary>Dataset details</summary><p id="details"></p></details></section></div></main><script>
+<section id="viewer" hidden><h2 id="viewer-title"></h2><p id="coverage"></p><label>Instrument <select id="symbol"><option>XOM</option><option>XLE</option></select></label><label id="basis-label">Price basis <select id="basis"><option value="raw">Raw prices</option><option value="split">Split-adjusted prices</option></select></label><svg id="chart" viewBox="0 0 800 190" preserveAspectRatio="none" role="img" aria-label="Close price chart"></svg><label style="display:block">Select session <input id="session-slider" aria-describedby="chart-values" type="range" min="0" max="0" value="0" disabled style="width:100%;box-sizing:border-box" aria-label="Select trading session"></label><p id="chart-values" class="sr-only">Select a session to inspect OHLCV.</p><div id="pilot-readout" class="scroll session-readout" role="region" aria-label="Selected pilot session" tabindex="0" hidden><table><caption>Selected session</caption><thead><tr><th scope="col">Date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead><tbody><tr id="pilot-readout-row"></tr></tbody></table></div><p class="muted">Hover over the chart or use the slider to inspect a session. Daily close prices. Gaps break the line. Volume is unadjusted. Table shows the first 20 rows; prices are rounded to four decimal places and volume to two.</p><div class="scroll" role="region" aria-label="Pilot daily bars" tabindex="0"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="rows"></tbody></table></div><details><summary>Dataset details</summary><p id="details"></p></details></section></div></main><script>
 const $=id=>document.getElementById(id);
+function renderLineage(body, {pages, path, id, checksum, contract}) {
+  const fields = [
+    ['Source pages', pages, 'Number of provider responses used for this download.'],
+    ['Workspace file', path, 'Location of the Parquet file inside the local app workspace. Use Export Parquet to save a copy.'],
+    ['Dataset ID', id, 'Identifier Drift uses to reopen this exact saved dataset.'],
+    ['Parquet checksum', checksum, 'SHA-256 fingerprint used to verify the Parquet file has not changed.'],
+    ['Timestamp convention', contract, 'Rule Drift used to assign provider timestamps to trading dates.'],
+  ];
+  const rows = [];
+  for (const [label, value, explanation] of fields) {
+    if (value == null) continue;
+    const row = document.createElement('tr'), heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.textContent = label;
+    const cell = document.createElement('td'), data = document.createElement('code'), help = document.createElement('small');
+    data.textContent = value;
+    help.textContent = explanation;
+    cell.append(data, help);
+    row.append(heading, cell);
+    rows.push(row);
+  }
+  body.replaceChildren(...rows);
+}
+function updateSessionReadout(row, fields) {
+  // Keep the same cells when the selected session changes.
+  while (row.cells.length < fields.length) row.insertCell();
+  fields.forEach((value, i) => { row.cells[i].textContent = value; });
+}
 const themeQuery=window.matchMedia('(prefers-color-scheme: dark)');
 let theme='system';
 try { theme=localStorage.getItem('drift-theme') || 'system'; } catch (_) {}
@@ -266,12 +293,12 @@ routeWorkspace();
 let mode='real', connected=false, chartRows=[], viewRequest=0;
 
 function formatValue(value,volume=false){return value==null?'Missing':Number(value).toLocaleString('en-US',{maximumFractionDigits:volume?2:4})}
-function selectSession(index, speak=false){if(!chartRows.length)return;index=Math.max(0,Math.min(chartRows.length-1,index));let r=chartRows[index], slider=$('session-slider');slider.value=index;slider.setAttribute('aria-valuetext',r.session_date + ', close ' + formatValue(r.close));$('chart-values').textContent=`${r.session_date} · Open ${formatValue(r.open)} · High ${formatValue(r.high)} · Low ${formatValue(r.low)} · Close ${formatValue(r.close)} · Volume ${formatValue(r.volume,true)}`;let cursor=$('chart-cursor');if(speak)announce($('chart-values').textContent);if(cursor){let x=index*800/Math.max(1,chartRows.length-1);cursor.setAttribute('x1',x);cursor.setAttribute('x2',x)}}
+function selectSession(index, speak=false){if(!chartRows.length)return;index=Math.max(0,Math.min(chartRows.length-1,index));let r=chartRows[index], slider=$('session-slider');slider.value=index;slider.setAttribute('aria-valuetext',r.session_date + ', close ' + formatValue(r.close));$('chart-values').textContent=`${r.session_date} · Open ${formatValue(r.open)} · High ${formatValue(r.high)} · Low ${formatValue(r.low)} · Close ${formatValue(r.close)} · Volume ${formatValue(r.volume,true)}`;let cursor=$('chart-cursor');updateSessionReadout($('pilot-readout-row'), [r.session_date, ...['open','high','low','close','volume'].map(key => formatValue(r[key],key==='volume'))]);if(speak)announce($('chart-values').textContent);if(cursor){let x=index*800/Math.max(1,chartRows.length-1);cursor.setAttribute('x1',x);cursor.setAttribute('x2',x)}}
 $('session-slider').oninput=e=>selectSession(Number(e.target.value),true);$('chart').onpointermove=e=>{let rect=e.currentTarget.getBoundingClientRect();if(rect.width&&chartRows.length)selectSession(Math.round(Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width))*(chartRows.length-1)))};
 const fixture=[{session_date:'2026-10-01',open:'100',high:'102',low:'99',close:'101',volume:'1200'},{session_date:'2026-10-02',open:'101',high:'103',low:'100',close:null,volume:'0'},{session_date:'2026-10-05',open:'102',high:'104',low:'101',close:'103',volume:'1300'}];
 $('connect').onclick=()=>{connected=true;$('connection').textContent='Simulated connection ready';};$('show-real').onclick=()=>{mode='real';show()};
-$('request').onsubmit=e=>{e.preventDefault();if($('start').value>$('end').value){$('summary').textContent='Start date must be before end date.';return}if(!connected){$('summary').textContent='Simulate a connection first.';return}$('summary').textContent=`Review: ${$('ticker').value.toUpperCase()}, ${$('start').value} through ${$('end').value}, daily, unadjusted. Simulated only; nothing will be saved.`;$('actions').hidden=false};
+$('request').onsubmit=e=>{e.preventDefault();if($('start').value>$('end').value){$('summary').textContent='Start date must be before end date.';return}if(!connected){$('summary').textContent='Simulate a connection first.';return}$('summary').textContent=`Review: ${$('ticker').value.toUpperCase()}, ${$('start').value} through ${$('end').value} · Daily · Unadjusted. Simulated only; nothing will be saved.`;$('actions').hidden=false};
 $('run').onclick=()=>{$('job').textContent='Simulated: downloading…';setTimeout(()=>{$('job').textContent='Simulated download complete. Sample result only; no data saved.';mode='sample';show()},900)};$('rate').onclick=()=>{$('job').textContent='Simulated rate limit: wait and retry.'};$('denial').onclick=()=>{$('job').textContent='Simulated access denied: check your subscription or try another request.'};$('empty').onclick=()=>{$('job').textContent='Simulated empty result: no rows returned. Try another date range.';mode='empty';show()};$('gap').onclick=()=>{$('job').textContent='Sample result includes a missing close.';mode='sample';show()};$('symbol').onchange=()=>show();$('basis').onchange=()=>show();
-async function show(){ const request=++viewRequest;$('viewer').hidden=false;$('basis-label').hidden=mode!=='real';let rows, meta;if(mode==='real'){try{let d=await (await fetch('/api/v1/pilot/2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f/bars?symbol='+$('symbol').value+'&basis='+$('basis').value)).json();if(request!==viewRequest)return;if(d.error)throw Error(d.error.message);rows=d.rows;meta=d.dataset;$('viewer-title').textContent='Existing local data — '+d.symbol;$('coverage').textContent=rows.length?`${rows.length} rows. Observed ${rows[0].session_date} through ${rows.at(-1).session_date}. Requested pilot interval: 2024-12-09 through 2026-12-08.`:'No rows found.';$('details').textContent=($('basis').value==='split'?'Split-adjusted prices; unadjusted volume. ':'Unadjusted prices and volume. ')+'Dataset '+meta+'; accepted daily pilot. Historical availability and vendor-event completeness are not independently guaranteed.'}catch(e){if(request!==viewRequest)return;$('coverage').textContent=e.message;$('rows').replaceChildren();$('chart').replaceChildren();$('chart-values').textContent='No data to display.';return}}else{rows=mode==='empty'?[]:fixture;$('viewer-title').textContent='Synthetic sample result';$('coverage').textContent=rows.length?'3 sample rows; one close is missing. No data was downloaded.':'Sample empty result; no data was downloaded.';$('details').textContent='Synthetic fixture';}
-$('rows').replaceChildren();for(const r of rows.slice(0,20)){let tr=document.createElement('tr');for(const k of ['session_date','open','high','low','close','volume']){let td=document.createElement('td');td.textContent=r[k]==null?'Missing':k==='session_date'?r[k]:Number(r[k]).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:k==='volume'?2:4});tr.append(td)}$('rows').append(tr)}chartRows=rows;let slider=$('session-slider');slider.disabled=!rows.length;slider.max=Math.max(0,rows.length-1);slider.value=0;$('chart-values').textContent=rows.length?'Move over the chart or use the slider to inspect OHLCV.':'No sessions to inspect.';let values=rows.map(r=>r.close===null?null:Number(r.close));let valid=values.filter(v=>v!==null&&Number.isFinite(v));let svg=$('chart');svg.replaceChildren();if(valid.length){let min=Math.min(...valid),max=Math.max(...valid),span=max-min||1;let segment=[];function draw(){if(!segment.length)return;if(segment.length===1){let [x,y]=segment[0].split(',');let dot=document.createElementNS('http://www.w3.org/2000/svg','circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r','3');dot.setAttribute('fill','var(--chart-line)');svg.append(dot);segment=[];return}let p=document.createElementNS('http://www.w3.org/2000/svg','polyline');p.setAttribute('points',segment.join(' '));p.setAttribute('fill','none');p.setAttribute('stroke','var(--chart-line)');p.setAttribute('stroke-width','2');svg.append(p);segment=[]}values.forEach((v,i)=>{if(v===null){draw();return}segment.push(`${i*800/Math.max(1,values.length-1)},${180-(v-min)/span*170}`)});draw();let cursor=document.createElementNS('http://www.w3.org/2000/svg','line');cursor.id='chart-cursor';cursor.setAttribute('y1','0');cursor.setAttribute('y2','190');cursor.setAttribute('stroke','var(--chart-cursor)');cursor.setAttribute('stroke-width','1');cursor.setAttribute('stroke-dasharray','4 4');svg.append(cursor);selectSession(0)}}
+async function show(){ const request=++viewRequest;$('viewer').hidden=false;$('basis-label').hidden=mode!=='real';let rows, meta;$('pilot-readout').hidden=true;if(mode==='real'){try{let d=await (await fetch('/api/v1/pilot/2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f/bars?symbol='+$('symbol').value+'&basis='+$('basis').value)).json();if(request!==viewRequest)return;if(d.error)throw Error(d.error.message);rows=d.rows;meta=d.dataset;$('viewer-title').textContent='Existing local data — '+d.symbol;$('coverage').textContent=rows.length?`${rows.length} rows. Observed ${rows[0].session_date} through ${rows.at(-1).session_date}. Requested pilot interval: 2024-12-09 through 2026-12-08.`:'No rows found.';$('details').textContent=($('basis').value==='split'?'Split-adjusted prices; unadjusted volume. ':'Unadjusted prices and volume. ')+'Dataset '+meta+'; accepted daily pilot. Historical availability and vendor-event completeness are not independently guaranteed.'}catch(e){if(request!==viewRequest)return;$('coverage').textContent=e.message;$('rows').replaceChildren();$('chart').replaceChildren();$('chart-values').textContent='No data to display.';return}}else{rows=mode==='empty'?[]:fixture;$('viewer-title').textContent='Synthetic sample result';$('coverage').textContent=rows.length?'3 sample rows; one close is missing. No data was downloaded.':'Sample empty result; no data was downloaded.';$('details').textContent='Synthetic fixture';}
+$('rows').replaceChildren();for(const r of rows.slice(0,20)){let tr=document.createElement('tr');for(const k of ['session_date','open','high','low','close','volume']){let td=document.createElement('td');td.textContent=r[k]==null?'Missing':k==='session_date'?r[k]:Number(r[k]).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:k==='volume'?2:4});tr.append(td)}$('rows').append(tr)}chartRows=rows;$('pilot-readout').hidden=!rows.length;let slider=$('session-slider');slider.disabled=!rows.length;slider.max=Math.max(0,rows.length-1);slider.value=0;$('chart-values').textContent=rows.length?'Move over the chart or use the slider to inspect OHLCV.':'No sessions to inspect.';let values=rows.map(r=>r.close===null?null:Number(r.close));let valid=values.filter(v=>v!==null&&Number.isFinite(v));let svg=$('chart');svg.replaceChildren();if(valid.length){let min=Math.min(...valid),max=Math.max(...valid),span=max-min||1;let segment=[];function draw(){if(!segment.length)return;if(segment.length===1){let [x,y]=segment[0].split(',');let dot=document.createElementNS('http://www.w3.org/2000/svg','circle');dot.setAttribute('cx',x);dot.setAttribute('cy',y);dot.setAttribute('r','3');dot.setAttribute('fill','var(--chart-line)');svg.append(dot);segment=[];return}let p=document.createElementNS('http://www.w3.org/2000/svg','polyline');p.setAttribute('points',segment.join(' '));p.setAttribute('fill','none');p.setAttribute('stroke','var(--chart-line)');p.setAttribute('stroke-width','2');svg.append(p);segment=[]}values.forEach((v,i)=>{if(v===null){draw();return}segment.push(`${i*800/Math.max(1,values.length-1)},${180-(v-min)/span*170}`)});draw();let cursor=document.createElementNS('http://www.w3.org/2000/svg','line');cursor.id='chart-cursor';cursor.setAttribute('y1','0');cursor.setAttribute('y2','190');cursor.setAttribute('stroke','var(--chart-cursor)');cursor.setAttribute('stroke-width','1');cursor.setAttribute('stroke-dasharray','4 4');svg.append(cursor);selectSession(0)}}
 </script><script src="/coverage.js"></script><script src="/connection.js"></script><script src="/library.js"></script></body></html>

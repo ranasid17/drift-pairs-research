@@ -241,7 +241,7 @@
 
   function describe({request}) {
     return request ? request.ticker + ' · ' + request.start + ' through ' + request.end +
-      ' · Daily, unadjusted' : 'Original request unavailable';
+      ' · Daily · Unadjusted' : 'Original request unavailable';
   }
 
   function progress({completed_pages: pages, observed_rows: rows}) {
@@ -396,12 +396,10 @@
         $('open-result').href = '#saved/' + status.dataset_id;
         $('export-result').href = '/api/v1/datasets/' + status.dataset_id + '/parquet';
         $('download-result').hidden = false;
-        $('download-lineage').textContent = [
-          result.page_fingerprints.length + ' source pages',
-          result.location,
-          'Dataset ID ' + status.dataset_id,
-          'Parquet SHA-256 ' + result.parquet_hash,
-        ].join(' · ');
+        renderLineage($('download-lineage'), {
+          pages: result.page_fingerprints.length, path: result.location,
+          id: status.dataset_id, checksum: result.parquet_hash,
+        });
         $('download-lineage-box').hidden = false;
         window.dispatchEvent(new Event('drift-dataset-saved'));
       } else if (status.state === 'cancelled' || status.state === 'failed') {

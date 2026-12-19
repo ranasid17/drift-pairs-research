@@ -135,7 +135,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     await page.getByRole('button', {name: 'New request'}).waitFor();
     assert.equal((await pending())[0].state, 'interrupted');
     await page.getByRole('link', {name: 'Saved data', exact: true}).click();
-    await page.getByRole('button', {name: /NVDA.*20 rows/}).click();
+    await page.getByRole('button', {name: /^NVDA/}).click();
     await page.waitForSelector('#dataset-rows tr');
     assert.deepEqual(errors, []);
     console.log('Orderly shutdown, corrupt checkpoint refusal and prior dataset readback passed');

@@ -37,7 +37,9 @@ async function run() {
       {env:{...process.env, PYTHONPATH:'.:ui/tests'}}));
     await page.reload();
     await status('50 datasets shown.');
-    const items = list.locator('li');
+    const items = list.locator('tr');
+    assert.deepEqual(await page.locator('#library-table th').allTextContents(),
+      ['Ticker','Requested','Rows','Coverage','Acquired']);
     const expected = fixture.sorted.map(entry => entry.id === fixture.unavailable ? 'Unavailable dataset' : entry.end);
     async function visibleDates() {
       return items.evaluateAll(nodes => nodes.map(node =>
@@ -105,9 +107,9 @@ async function run() {
     assert(await page.locator('body').evaluate(el => el.scrollWidth <= innerWidth));
     await shot('catalog-filter-mobile.png');
     await list.getByRole('button', {name:/BRK.B/}).first().click();
-    await page.getByRole('heading', {name:/BRK.B.*unadjusted/}).waitFor();
+    await page.getByRole('heading', {name:/BRK.B.*Unadjusted/}).waitFor();
     await page.reload();
-    await page.getByRole('heading', {name:/BRK.B.*unadjusted/}).waitFor();
+    await page.getByRole('heading', {name:/BRK.B.*Unadjusted/}).waitFor();
     assert.equal(await page.locator('#fixture').isVisible(), true);
     assert.equal(await page.locator('#state').textContent(), 'Disconnected');
 
