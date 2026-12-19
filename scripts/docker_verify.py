@@ -76,7 +76,8 @@ def verify(architecture):
             target=context/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
         for index,name in enumerate(('.env','credentials.toml','qusa/private.pem','configs/data/raw.bin',
             'configs/reports/report.html','src/drift_data/provider/credentials.env','tests/secrets_fixture.py',
-            'src/drift_data/provider/private.key','.git/fake-auth-config','src/drift_data/provider/unknown.bin')):
+            'ui/.env', 'ui/credentials.json', 'ui/session.key', 'ui/downloads/jobs.sqlite3',
+            'ui/tests/private.py', 'ui/screenshots/private.png', 'src/drift_data/provider/private.key','.git/fake-auth-config','src/drift_data/provider/unknown.bin')):
             target=context/name
             if target.exists():raise VerificationError('Sentinel would overwrite tracked source.')
             target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(needles[index%3])
@@ -97,13 +98,18 @@ def verify(architecture):
                 except VerificationError:
                     raise VerificationError('Excluded path entered build context: '+str(path.relative_to(filtered))) from None
         assert not (filtered/'qusa').exists() and not (filtered/'.git').exists()
-        print('Build production and verification images',flush=True)
-        for target,tag in (('production',image),('verification',test_image)):
+        web_image = image + '-web'
+        print('Build production, web and verification images',flush=True)
+        for target,tag in (('production',image),('verification',test_image),('web',web_image)):
             run(['docker','build','--target',target,'--tag',tag,'.'],cwd=context)
         info=json.loads(run(['docker','image','inspect',image]))[0]
         if info['Architecture']!=architecture or info['Config']['User']!='10001:10001':
             raise VerificationError('Image architecture/non-root identity mismatch.')
         run(['docker','history','--no-trunc',image])
+        web = json.loads(run(['docker','image','inspect',web_image]))[0]
+        if web['Architecture'] != architecture or web['Config']['User'] != '10001:10001':
+            raise VerificationError('Web image architecture/non-root identity mismatch.')
+        run(['docker','history','--no-trunc',web_image])
         print('Run installed container tests with network disabled',flush=True)
         security=['--network','none','--read-only','--cap-drop','ALL','--security-opt','no-new-privileges',
             '--pids-limit','128','--tmpfs','/tmp:rw,noexec,nosuid,size=256m,mode=1777',
@@ -178,12 +184,12 @@ print(json.dumps({'credential_readable':True,'credential_readonly':True,'provide
         # Runtime secrets intentionally appear only in the explicitly mounted file,
         # never in build context, saved image layers/history/config or command logs.
         print('Scan image layers, configuration, history and logs for sentinels',flush=True)
-        archive=temp/'images.tar';run(['docker','image','save','--output',str(archive),image,test_image])
+        archive=temp/'images.tar';run(['docker','image','save','--output',str(archive),image,test_image,web_image])
         scan_image(archive,needles)
         for log in logs:scan(io.BytesIO(log.encode()),needles)
         base_record=json.loads((context/'docker/base.json').read_text())
         report={'architecture':architecture,'host_machine':platform.machine(),'host_system':platform.system(),'image_id':info['Id'],
-            'base':base_record,'docker_server_version':engine['Version'],'compose_version':compose_version,
+            'web_image_id':web['Id'],'base':base_record,'docker_server_version':engine['Version'],'compose_version':compose_version,
             'libstdc++6':cpp_version,'native_container_logical_parity':True,'container_test_modules':['test_reporting','test_reproduction'],
             'non_root':True,'network_disabled_offline':True,'readonly_inputs_unchanged':True,
             'persistent_outputs_after_container_removal':True,'sentinel_scan_passed':True,

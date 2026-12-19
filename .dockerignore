@@ -48,6 +48,18 @@ tests/offline_guard/*
 !docker
 docker/*
 !docker/config.toml
+!ui
+ui/*
+!ui/app.py
+!ui/connection.py
+!ui/download_store.py
+!ui/jobs.py
+!ui/library.py
+!ui/provider_adapter.py
+!ui/index.html
+!ui/connection.js
+!ui/library.js
+!ui/requirements-ui.lock
 # Defense in depth for sensitive names even inside an allowed code directory.
 **/.git
 **/.env*

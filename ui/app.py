@@ -404,7 +404,7 @@ class Application:
         return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
 
 
-def main():
+def main(*, container=False):
     parser = argparse.ArgumentParser(description='Start the local Drift workspace')
     parser.add_argument('--workspace-root', required=True, type=Path)
     parser.add_argument('--pilot-root', type=Path, help='Repository root containing the optional pilot data')
@@ -432,7 +432,9 @@ def main():
                       args.port, jobs=jobs, fixture=args.fixture, idle_seconds=args.fixture_idle_seconds)
     app.job_session = app.job_inputs
     try:
-        server = create_server(app, host='127.0.0.1', port=args.port, threads=4, connection_limit=32,
+        # Compose publishes only on host loopback. Keep Host and Origin validation on that address.
+        host = '0.0.0.0' if container else '127.0.0.1'
+        server = create_server(app, host=host, port=args.port, threads=4, connection_limit=32,
                                channel_timeout=15, max_request_header_size=8192, max_request_body_size=16384,
                                expose_tracebacks=False, trusted_proxy=None)
     except OSError:

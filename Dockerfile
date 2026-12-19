@@ -43,4 +43,19 @@ ENV PYTHONPATH=/verify/tests/offline_guard:/verify/tests
 ENTRYPOINT ["python", "-m", "unittest"]
 CMD ["test_reporting", "test_reproduction", "-v"]
 
+FROM build AS web-build
+COPY ui/requirements-ui.lock ./
+RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements-ui.lock \
+    && python -m pip check
+
+FROM base AS web
+COPY --from=web-build /opt/venv /opt/venv
+WORKDIR /app
+COPY ui/app.py ui/connection.py ui/download_store.py ui/jobs.py ui/library.py ui/provider_adapter.py ./ui/
+COPY ui/index.html ui/connection.js ui/library.js ./ui/
+RUN install -d -m 0700 -o 10001 -g 10001 /workspace
+USER 10001:10001
+STOPSIGNAL SIGINT
+ENTRYPOINT ["python", "-c", "from ui.app import main; raise SystemExit(main(container=True))", "--workspace-root", "/workspace"]
+
 FROM runtime AS production

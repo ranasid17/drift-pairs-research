@@ -5,6 +5,80 @@ D0, D1 and D3 are merged. Current packet: D2, bounded subscription and session-m
 [approved plan](docs/DRIFT_DATA_FOUNDATION_PLAN.md), [status](docs/STATUS.md),
 [contracts](docs/CONTRACTS.md), and [delivery tracker](https://github.com/ranasid17/drift-quant/issues/1).
 
+## Run the download UI with Docker
+
+Start Docker Desktop in Linux container mode. From the repository root, use
+a terminal with Docker Compose available. The first build needs internet
+access for the pinned Python image and dependencies. Docker supplies Python.
+
+```sh
+docker compose -p drift-web -f compose.web.yaml up --build --wait
+```
+
+Wait for **Healthy**, then open [Drift](http://127.0.0.1:8765). Use that exact
+address because Drift checks the host and browser origin. Browse Saved data
+without a key. For a new download, enter your Massive key in the browser,
+connect, review a ticker and dates, then choose **Download and save**.
+Disconnect to clear the key. Use **Download Parquet** to copy a saved file
+to the host. Paths shown under `/workspace` are inside Docker.
+
+Stop the service from the same directory.
+
+```sh
+docker compose -p drift-web -f compose.web.yaml down
+```
+
+Run the first command again to reopen the same library. Compose keeps jobs
+and datasets in the named volume `drift-web_downloads`. Avoid `down -v`,
+which deletes the volume. If interrupted, reconnect and select **Resume**.
+Keep the key out of build files, environment variables and shell commands.
+
+The web service publishes only on IPv4 loopback and uses a Docker bridge
+for outbound provider requests. The separate [offline CLI](docs/DOCKER_DELIVERY.md)
+keeps networking disabled. The web process runs as UID/GID 10001 with a
+read-only image, temporary storage in `/tmp` and a writable `/workspace`.
+
+### Try recovery without a provider account
+
+Stop the regular service first. The demo uses a separate project and volume.
+Use the same two files for every demo command.
+
+```sh
+docker compose -p drift-web-demo -f compose.web.yaml -f compose.web.fixture.yaml up --build --wait
+```
+
+Open or refresh [Drift](http://127.0.0.1:8765). Check for **Offline fixture**,
+connect with `demo-connect` and download NVDA for January 2–31, 2025.
+To interrupt the six-second second page, run the following as soon as
+one page arrives.
+
+```sh
+docker compose -p drift-web-demo -f compose.web.yaml -f compose.web.fixture.yaml down
+```
+
+Start the demo again, reload, reconnect and resume. Expect 20 synthetic
+rows. Stop and start once more and open NVDA without connecting. Use the
+demo shutdown command above when finished.
+
+### Troubleshooting and tested hosts
+
+- **Port occupied** — stop the other service or prefix the launch command
+  with `DRIFT_WEB_PORT=8770` and open http://127.0.0.1:8770.
+- **Missing storage or empty library** — run `docker volume ls` and check
+  the project name. The demo uses `drift-web-demo_downloads`. Check the
+  `-p` option. Use the original
+  project and Docker context. Compose creates a new empty volume if the
+  original is absent. No host folder needs to be created.
+- **Unhealthy startup** — check `docker compose -p drift-web -f compose.web.yaml logs web`
+  for port or workspace errors. For the demo, use `-p drift-web-demo` and both files.
+
+| Host | Web verification |
+| --- | --- |
+| Apple silicon Mac, Docker Desktop 4.102.0, Linux arm64 engine 29.10.1, Compose 5.8.1 | Chrome startup, fixture recovery and saved data export |
+| Other hosts, including Vinay's unconfirmed setup | Browser workflow unverified |
+
+## Native CLI setup
+
 Requires Python 3.15. On macOS, create an isolated Conda environment from the
 repository root:
 
