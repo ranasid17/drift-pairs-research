@@ -161,12 +161,12 @@
     inspect(index);
   }
 
-  function inspect(next, scroll = false) {
+  function inspect(next, scroll = false, speak = false) {
     const row = bars[next];
     if (!row) return;
     index = next;
     slider.value = next;
-    slider.setAttribute('aria-valuetext', row.session_date);
+    slider.setAttribute('aria-valuetext', row.session_date + ', close ' + display(row.close));
     values.textContent = row.session_date + ' · ' + columns.slice(1).map(key =>
       key[0].toUpperCase() + key.slice(1) + ' ' + display(row[key])).join(' · ');
     if (geometry) {
@@ -180,8 +180,11 @@
       }
     }
     highlighted?.classList.remove('selected');
+    highlighted?.removeAttribute('aria-current');
     highlighted = rowNodes.get(row.session_date);
     highlighted?.classList.add('selected');
+    highlighted?.setAttribute('aria-current', 'true');
+    if (speak) announce(values.textContent);
     if (scroll && highlighted) {
       const bounds = table.getBoundingClientRect(), rowBounds = highlighted.getBoundingClientRect();
       const top = bounds.top + table.querySelector('thead').offsetHeight;
@@ -226,13 +229,20 @@
     arrow.setAttribute('aria-hidden', 'true');
     button.append(arrow);
     header.replaceChildren(button);
+    if (i > 0) button.onfocus = () => {
+      const buttonBounds = button.getBoundingClientRect();
+      const frozenEdge = headers[0].getBoundingClientRect().right;
+      if (buttonBounds.left < frozenEdge + 3) {
+        table.scrollLeft -= frozenEdge + 3 - buttonBounds.left;
+      }
+    };
     button.onclick = () => {
       direction = sortColumn === i ? -direction : 1;
       sortColumn = i;
       renderTable();
     };
   });
-  slider.oninput = () => inspect(Number(slider.value), true);
+  slider.oninput = () => inspect(Number(slider.value), true, true);
   function pointAt(event) {
     if (!geometry) return;
     const x = event.clientX - chart.getBoundingClientRect().left;
@@ -245,6 +255,11 @@
   chart.onpointerdown = pointAt;
   chart.onpointermove = event => { if (event.pointerType === 'mouse' || event.buttons) pointAt(event); };
   new ResizeObserver(draw).observe(chart);
+  const resizeTable = new ResizeObserver(() => {
+    $('dataset-table-hint').hidden = table.scrollWidth <= table.clientWidth;
+  });
+  resizeTable.observe(table);
+  resizeTable.observe(table.querySelector('table'));
 
   function showBars(rows, missingSessions) {
     bars = rows;
@@ -254,6 +269,7 @@
     const hasPrices = rows.some(row => row.close != null);
     chart.toggleAttribute('hidden', !hasPrices);
     $('dataset-inspect').hidden = !rows.length;
+    $('dataset-inspect-help').hidden = !rows.length;
     slider.max = Math.max(0, rows.length - 1);
     slider.disabled = rows.length < 2;
     values.textContent = '';
@@ -266,6 +282,7 @@
 
   async function open(id) {
     const current = ++selection;
+    const focus = document.activeElement;
     $('dataset-view').hidden = true;
     $('dataset-status').textContent = 'Loading saved history…';
     try {
@@ -281,8 +298,11 @@
       $('dataset-export').href = '/api/v1/datasets/' + id + '/parquet';
       showBars(result.items, selected.coverage.missing_sessions);
       $('dataset-status').textContent = '';
-      $('dataset-title').focus({preventScroll:true});
-      $('dataset-title').scrollIntoView({block:'nearest'});
+      if (document.activeElement === focus || document.activeElement === document.body) {
+        $('dataset-title').focus();
+      } else {
+        announce('Saved history loaded for ' + selected.ticker + '.');
+      }
     } catch (error) {
       if (current === selection) $('dataset-status').textContent = error.message;
     }

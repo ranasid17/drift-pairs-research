@@ -9,6 +9,7 @@
     $('review').hidden = true;
     $('instrument').textContent = '';
     $('request-error').textContent = '';
+    for (const field of [ticker, $('from'), $('to')]) field.removeAttribute('aria-invalid');
   }
 
   function mask(visible) {
@@ -19,6 +20,7 @@
 
   function present(online) {
     key.value = '';
+    key.removeAttribute('aria-invalid');
     mask(false);
     $('builder').hidden = !online;
     $('auth').hidden = online;
@@ -33,9 +35,12 @@
     clearReview();
   }
 
-  function problem(id, message) {
+  function problem(id, message, field) {
     $(id).textContent = message;
-    $(id).focus();
+    if (field) field.setAttribute('aria-invalid', 'true');
+    const target = field || $(id);
+    if (target.getClientRects().length) target.focus();
+    else announce(message);
   }
 
   async function api(path, data, headers = {}) {
@@ -83,8 +88,16 @@
       $('from').value ||= info.dates.start;
       $('to').value ||= info.dates.end;
       $('submit-key').disabled = false;
-      $('auth-error').textContent = expired && !info.connected ? 'Session expired. Connect again to continue.' : '';
+      const wasInConnection = $('connection-panel').contains(document.activeElement);
+      const wasInBuilder = $('builder').contains(document.activeElement);
+      $('auth-error').textContent = '';
       present(info.connected);
+      if (expired && !info.connected) {
+        const message = 'Session expired. Connect again to continue.';
+        $('auth-error').textContent = message;
+        announce(message);
+        if (wasInConnection || wasInBuilder) key.focus();
+      }
       if (info.connected) armExpiry();
       await discover();
     } catch {
@@ -94,6 +107,11 @@
     }
   }
 
+  key.oninput = () => {
+    key.removeAttribute('aria-invalid');
+    $('auth-error').textContent = '';
+  };
+
   $('reveal').onclick = () => mask(key.type === 'password');
   $('auth').onsubmit = async event => {
     event.preventDefault();
@@ -101,7 +119,9 @@
     const current = ++revision;
     $('auth-error').textContent = '';
     $('state').textContent = 'Connecting…';
+    announce('Connecting to Massive.');
     $('submit-key').disabled = true;
+    $('connection-panel').querySelector('summary').focus();
     $('auth').hidden = true;
     $('disconnect').hidden = false;
     const check = api('session/connect', {api_key: key.value});
@@ -113,13 +133,16 @@
       present(true);
       armExpiry();
       renderRecovery();
-      (resumeTarget && $(resumeTarget) || ticker).focus();
+      announce('Connected to Massive.');
+      const target = resumeTarget && $(resumeTarget) || ticker;
+      if ($('page-new').contains(document.activeElement)) target.focus();
       resumeTarget = null;
     } catch (error) {
       if (current !== revision) return;
       if (error?.code === 'INVALID_SESSION') return bootstrap(true);
       present(false);
-      problem('auth-error', error?.code ? error.message : 'Connection failed. Check the service and retry.');
+      problem('auth-error', error?.code ? error.message : 'Connection failed. Check the service and retry.',
+        error?.status === 400 || error?.status === 401 || error?.status === 403 ? key : null);
     } finally {
       $('submit-key').disabled = false;
     }
@@ -133,6 +156,7 @@
       const result = await api('session/disconnect', {});
       await bootstrap();
       if (result.state === 'disconnecting') $('notice').textContent += ' The in-flight request is finishing.';
+      announce('Disconnected from Massive.');
       key.focus();
     } catch (error) {
       if (error?.code === 'INVALID_SESSION') return bootstrap(true);
@@ -167,13 +191,20 @@
         $('destination').textContent = 'Destination · ' + result.destination;
         $('review').hidden = false;
         $('review').focus();
-        previewExpiry = setTimeout(clearReview, result.expires_in * 1000);
+        previewExpiry = setTimeout(() => {
+          const wasInPreview = $('review').contains(document.activeElement);
+          clearReview();
+          announce('Request preview expired. Review the request again.');
+          if (wasInPreview) $('preview').focus();
+        }, result.expires_in * 1000);
       }
     } catch (error) {
       if (current !== revision) return;
       clearReview();
       if (['INVALID_SESSION', 'CREDENTIAL_REQUIRED', 'CREDENTIAL_REJECTED'].includes(error?.code)) return bootstrap(true);
-      problem('request-error', error?.code ? error.message : 'Request failed. Check the service and retry.');
+      const field = {INVALID_TICKER:ticker, INVALID_DATE:$('from'),
+        REVERSED_DATES:$('to'), FUTURE_DATE:$('to')}[error?.code];
+      problem('request-error', error?.code ? error.message : 'Request failed. Check the service and retry.', field);
     } finally {
       $('resolve').disabled = $('preview').disabled = false;
     }
@@ -241,6 +272,7 @@
             resumeTarget = action.id;
             $('notice').textContent = 'Enter your key to reconnect, then select Resume.' +
               (session.fixture ? ' Use demo-connect.' : '');
+            $('connection-panel').open = true;
             key.focus();
           } else startJob(item);
         };
@@ -262,6 +294,9 @@
   $('cancel').before(checkStatus);
 
   function activity(title, message, request = '', cancellable = false) {
+    const previousTitle = $('activity-title').textContent;
+    const previousMessage = $('download-status').textContent;
+    if (!cancellable && document.activeElement === $('cancel')) $('activity-title').focus();
     checkStatus.hidden = true;
     $('cancel').hidden = !cancellable;
     $('activity').hidden = false;
@@ -272,6 +307,9 @@
     $('download-result').hidden = true;
     $('download-lineage-box').hidden = true;
     $('download-lineage-box').open = false;
+    if (title !== previousTitle || (title === 'Downloading' && message !== previousMessage)) {
+      announce(title + (message ? '. ' + message : '.'));
+    }
   }
 
   function recover(error) {
@@ -295,6 +333,7 @@
   checkStatus.onclick = () => {
     failures = 0;
     activity('Checking download status', '', $('active-request').textContent);
+    $('activity-title').focus();
     discover(true);
   };
 
@@ -403,6 +442,7 @@
   $('cancel').onclick = async () => {
     const current = ++generation;
     clearTimeout(pollTimer);
+    $('activity-title').focus();
     $('cancel').disabled = true;
     cancelUnconfirmed = true;
     try {
@@ -422,7 +462,7 @@
     failures = 0;
     track(item?.job_id, item ? undefined : submissionKey);
     activity(item ? 'Verifying saved pages' : 'Starting download', '', item ? describe(item) : '');
-    $('activity').scrollIntoView({block: 'nearest'});
+    $('activity-title').focus();
     try {
       const result = item ? await api('jobs/' + item.job_id + '/resume', {}) :
         await api('jobs', {preview_id: previewId, idempotency_key: submissionKey});
