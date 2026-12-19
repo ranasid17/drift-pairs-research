@@ -4,10 +4,9 @@ Download daily, unadjusted OHLCV bars for one supported US stock or ETF
 with a personal Massive key. Inspect coverage, chart closing prices and
 export Parquet. Reopen saved data locally without reconnecting.
 
-**Release review pending.** U01–U11 are merged. Follow the
-[five-minute demo](docs/U12_DEMO.md), check the
-[limitations](docs/UI_LIMITATIONS.md) and record the decision in the
-[acceptance receipt](docs/U12_RECEIPT.md). Track the
+**The download UI passed owner UAT on December 19, 2026.** See the
+[acceptance receipt](docs/U12_RECEIPT.md), [five-minute demo](docs/U12_DEMO.md)
+and [known limitations](docs/UI_LIMITATIONS.md). Track the
 [UI milestone](https://github.com/ranasid17/drift-quant/milestone/2)
 and [demo epic](https://github.com/ranasid17/drift-quant/issues/43).
 
@@ -31,7 +30,7 @@ Wait for **Healthy**, then open [Drift](http://127.0.0.1:8765). Use that exact
 address because Drift checks the host and browser origin. Browse Saved data
 without a key. For a new download, enter your Massive key in the browser,
 connect, review a ticker and dates, then choose **Download and save**.
-Disconnect to clear the key. Use **Download Parquet** to copy a saved file
+Disconnect to clear the key. Use **Export Parquet** to copy a saved file
 to the host. Paths shown under `/workspace` are inside Docker.
 
 Stop the service from the same directory.

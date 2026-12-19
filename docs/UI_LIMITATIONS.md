@@ -10,8 +10,8 @@
   applies only to its reviewed XOM/XLE data. Minute coverage remains incomplete.
 - **Coverage.** Completed means the download was saved. A successful request
   can return partial or empty data. Missing sessions may have had no trades.
-  Inspect the missing dates before using the file. The chart follows the
-  current table page of up to 100 rows.
+  Inspect the missing ranges before using the file. The chart shows the full
+  saved range, and the OHLCV table scrolls.
 - **Connection.** The key stays in server memory for the session. Disconnect,
   30 minutes of inactivity or shutdown clears it. A request already in flight
   may finish first. Cancellation is unavailable during final publication.
@@ -22,6 +22,7 @@
   that workspace. Export files separately. Browsing saved results requires
   neither a key nor a provider call.
 - **Evidence.** The offline fixture, simulation controls and existing pilot
-  viewer cannot prove a live download. The synthetic adapter returns at
-  most 30 sessions. Browser testing covers Apple silicon with Chrome.
+  viewer cannot prove a live download. Browser testing covers Apple silicon
+  with Chrome. Spoken screen-reader output and a physical-phone retest
+  have not been confirmed.
   Vinay's host and feedback remain unconfirmed. See the [receipt](U12_RECEIPT.md).

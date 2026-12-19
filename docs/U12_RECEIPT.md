@@ -1,12 +1,19 @@
-# U12 release review · December 18, 2026
+# U12 release review
 
-**UAT decision: Changes requested.** Sid completed live AMD downloads and reported successful
-key entry, ticker validation and cancellation. The remaining
-[demo checks](U12_DEMO.md), release decision and Vinay feedback are pending.
+**UAT decision accepted on December 19, 2026.** Sid reran the live NFLX download on merged main at `fab8101` after [#90](https://github.com/ranasid17/drift-quant/pull/90), confirmed the download summary and missing-date tables looked good, and explicitly reported that UAT passes.
 
-## Candidate and scope
+| Live NFLX rerun | Result |
+| --- | --- |
+| Requested | November 19, 2023 through December 18, 2026 |
+| Observed | December 19, 2024 through December 18, 2026 |
+| Bars and coverage | 501 of 773 scheduled sessions, partial |
+| Missing coverage | One leading gap, November 20, 2023 through December 18, 2024, with 272 missing sessions |
 
-The tested application is [dd6eedf](https://github.com/ranasid17/drift-quant/commit/dd6eedf2030a695eaee7215bb2e84b7c75a94b55),
+The saved result supplied the date and coverage counts. Owner sign-off covers the live rerun and the displayed summary and missing-date tables. Earlier Chrome checks verified keyless reopening and the saved Parquet checksum independently. Spoken screen-reader output, use on a physical phone, and Vinay's host and feedback were not confirmed in this acceptance record.
+
+## Initial candidate and scope
+
+The initial application tested on December 18, 2026 was [dd6eedf](https://github.com/ranasid17/drift-quant/commit/dd6eedf2030a695eaee7215bb2e84b7c75a94b55),
 the merge of [U11](https://github.com/ranasid17/drift-quant/pull/67).
 U12 changes documentation and review evidence only. The README is a
 Docker build input, so a rebuild can produce a different image ID. Record
@@ -74,10 +81,10 @@ was correct but would be clearer if it explicitly said there were zero
 scheduled sessions.
 
 [Issue #69](https://github.com/ranasid17/drift-quant/issues/69) tracks the
-coverage timeline, grouped date ranges and provider context. Merge its
-implementation PR first, then update the U12 draft from main. Keep #68
-open until Sid retests coverage on the updated candidate, finishes the
-remaining demo checks and explicitly accepts the release.
+coverage timeline, grouped date ranges and provider context. The fix merged in
+[#70](https://github.com/ranasid17/drift-quant/pull/70). The later coverage table
+changes merged in [#90](https://github.com/ranasid17/drift-quant/pull/90), and
+Sid accepted the updated build after the NFLX rerun.
 
 ## Sid review
 
@@ -86,11 +93,11 @@ remaining demo checks and explicitly accepts the release.
   and reopen the saved result after restart while disconnected.
 - [ ] Complete step 8 with the labeled fixture, including cancellation and resume.
 - [ ] Confirm the candidate checks passed and review [known limits](UI_LIMITATIONS.md).
-- [ ] Record **accepted** or **changes requested** and the applicable limitations.
+- [x] Record the owner decision and applicable limitations. Sid accepted the NFLX retest described above.
 
 The [U09 review](https://github.com/ranasid17/drift-quant/pull/65) records an
 earlier live NVDA result. Local verification reopened that 21-row artifact.
-The AMD receipt above records the newer live result. Leave credentials,
+The AMD findings above record the initial U12 live result. Leave credentials,
 private paths and raw files out of the review.
 
 Record this information on [#55](https://github.com/ranasid17/drift-quant/issues/55)
@@ -109,6 +116,5 @@ Vinay feedback if received
 The [foundation tracker](https://github.com/ranasid17/drift-quant/issues/1)
 is closed for the accepted daily pilot. U01–U11 are closed under the
 [UI milestone](https://github.com/ranasid17/drift-quant/milestone/2).
-[U12](https://github.com/ranasid17/drift-quant/issues/55) and the
-[demo epic](https://github.com/ranasid17/drift-quant/issues/43) remain open
-for human acceptance.
+The merge of [#68](https://github.com/ranasid17/drift-quant/pull/68) records
+the owner acceptance and closes [U12](https://github.com/ranasid17/drift-quant/issues/55).
