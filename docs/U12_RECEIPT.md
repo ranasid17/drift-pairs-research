@@ -1,6 +1,6 @@
 # U12 release review · December 18, 2026
 
-**Decision pending.** Sid completed live AMD downloads and reported successful
+**UAT decision: Changes requested.** Sid completed live AMD downloads and reported successful
 key entry, ticker validation and cancellation. The remaining
 [demo checks](U12_DEMO.md), release decision and Vinay feedback are pending.
 
@@ -63,6 +63,21 @@ requests completed around 7:46–7:47 p.m. ET, before
 [Massive's documented 8:15 p.m. ET end-of-day availability](https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data)
 on Stocks Basic. The likely causes and the dense list of dates are tracked
 in [coverage display follow-up #69](https://github.com/ranasid17/drift-quant/issues/69).
+
+## Coverage display findings
+
+The long AMD request put 242 missing dates into one paragraph. It was hard
+to see the two edge gaps or tell whether any date was missing within the
+returned span. The result also gave no guidance about a likely history
+cutoff or a same-day bar still awaiting publication. The weekend result
+was correct but would be clearer if it explicitly said there were zero
+scheduled sessions.
+
+[Issue #69](https://github.com/ranasid17/drift-quant/issues/69) tracks the
+coverage timeline, grouped date ranges and provider context. Merge its
+implementation PR first, then update the U12 draft from main. Keep #68
+open until Sid retests coverage on the updated candidate, finishes the
+remaining demo checks and explicitly accepts the release.
 
 ## Sid review
 
