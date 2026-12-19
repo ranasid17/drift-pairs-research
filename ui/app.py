@@ -211,6 +211,9 @@ class Application:
                     return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
                 dataset_id, action = match.groups()
                 if action == 'bars':
+                    if query == {'view': ['full']}:
+                        return self.response(start, '200 OK', library.bars(
+                            self.workspace, dataset_id, full=True))
                     if set(query) - {'offset'} or any(len(v) != 1 for v in query.values()):
                         raise ValueError()
                     return self.response(start, '200 OK', library.bars(
