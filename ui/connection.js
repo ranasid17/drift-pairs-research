@@ -22,6 +22,7 @@
     mask(false);
     $('builder').hidden = !online;
     $('auth').hidden = online;
+    $('connection-panel').open = !online;
     $('disconnect').hidden = !online;
     $('state').classList.toggle('online', online);
     $('state').textContent = online ? 'Connected' : 'Disconnected';
@@ -77,6 +78,7 @@
       if (current !== revision) return;
       session = info;
       $('fixture').hidden = !info.fixture;
+      $('simulator').hidden = !info.fixture;
       $('key-label').textContent = info.fixture ? 'Demo key' : 'Massive API key';
       $('from').value ||= info.dates.start;
       $('to').value ||= info.dates.end;
@@ -267,6 +269,9 @@
     $('active-request').textContent = request;
     $('download-status').textContent = message;
     $('download-coverage').hidden = true;
+    $('download-result').hidden = true;
+    $('download-lineage-box').hidden = true;
+    $('download-lineage-box').open = false;
   }
 
   function recover(error) {
@@ -344,12 +349,21 @@
       cancelUnconfirmed = false;
       if (status.state === 'completed') {
         const result = status.result, coverage = status.coverage;
-        const pages = result.page_fingerprints.length;
         activity('Download saved', 'Observed ' + (result.observed_start || 'no rows') +
           (result.observed_end ? ' through ' + result.observed_end : '') +
-          '. ' + result.row_count + ' rows across ' + pages + (pages === 1 ? ' page. ' : ' pages. ') + 'Parquet: ' + result.location, describe(status));
+          '. ' + result.row_count + (result.row_count === 1 ? ' saved row.' : ' saved rows.'), describe(status));
         renderCoverage($('download-coverage'), result, coverage, status.coverage_runs);
         $('download-coverage').hidden = false;
+        $('open-result').href = '#saved/' + status.dataset_id;
+        $('export-result').href = '/api/v1/datasets/' + status.dataset_id + '/parquet';
+        $('download-result').hidden = false;
+        $('download-lineage').textContent = [
+          result.page_fingerprints.length + ' source pages',
+          result.location,
+          'Dataset ID ' + status.dataset_id,
+          'Parquet SHA-256 ' + result.parquet_hash,
+        ].join(' · ');
+        $('download-lineage-box').hidden = false;
         window.dispatchEvent(new Event('drift-dataset-saved'));
       } else if (status.state === 'cancelled' || status.state === 'failed') {
         activity(status.state === 'cancelled' ? 'Download cancelled' : 'Download failed',

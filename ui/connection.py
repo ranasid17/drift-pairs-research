@@ -96,8 +96,12 @@ class FixtureAdapter:
                 hour = 21 if day >= date(2026, 12, 7) else 0
                 stamp = datetime.combine(day if hour == 0 else day-timedelta(days=1),
                                          datetime.min.time(), EASTERN) + timedelta(hours=hour)
-                rows.append({'t': int(stamp.timestamp()*1000), 'o': 100, 'h': 103,
-                             'l': 99, 'c': 101, 'v': 1200})
+                base = 100
+                if ticker == 'AMD':
+                    elapsed = (day - date(2024, 12, 18)).days
+                    base += elapsed // 18 - abs(elapsed % 89 - 44) // 3
+                rows.append({'t': int(stamp.timestamp()*1000), 'o': base, 'h': base + 3,
+                             'l': base - 1, 'c': base + 1, 'v': 1200})
             payload = {'status': 'OK', 'ticker': ticker, 'adjusted': False, 'results': rows}
             if self.slow and len(rows) > 1:
                 if parse_qs(urlsplit(url).query).get('cursor') == ['second']:

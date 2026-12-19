@@ -71,6 +71,7 @@ async function run() {
     });
     await page.click('#cancel');
     await state('Download cancelled');
+    assert.equal(await page.locator('#download-result').isVisible(), false);
 
     // Single-day submission finishes before the browser can reconnect.
     await start('AAPL', '2025-01-02');

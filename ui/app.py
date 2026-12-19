@@ -362,7 +362,7 @@ class Application:
                     manifest = read_download(self.workspace, result['dataset_id'])
                     result['result'] = {key: manifest[key] for key in
                                         ('ticker', 'start', 'end', 'observed_start', 'observed_end',
-                                         'row_count', 'page_fingerprints')}
+                                         'row_count', 'page_fingerprints', 'parquet_hash')}
                     result['coverage_runs'] = coverage_runs(manifest['start'], manifest['end'], result['coverage'])
                     result['result']['location'] = str(self.workspace / 'downloads/v1/datasets' /
                                                        result['dataset_id'] / 'bars.parquet')

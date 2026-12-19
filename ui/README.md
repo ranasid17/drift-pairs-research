@@ -196,8 +196,11 @@ Open Drift with your existing workspace root and select a ticker under Saved
 data. Search filters tickers, and More datasets pages through the catalog.
 The result shows the requested and observed ranges, coverage and missing
 sessions. The chart shows the entire saved range, and missing sessions break the line.
-Scroll the OHLCV table to see all saved bars.
-Download Parquet exports the verified artifact. Data lineage includes the
+Point to a session or use the Inspect session slider with the arrow keys, Home
+and End. The chart updates the OHLCV values and highlights the matching row.
+Scroll the table to see all saved bars and use the headings to sort it.
+Export Parquet downloads the verified artifact. The completed download also
+offers Open saved result and Export Parquet for that specific dataset. Data lineage includes the
 source page count, timestamp contract and Parquet SHA-256. A key is unnecessary
 for browsing after restart.
 
