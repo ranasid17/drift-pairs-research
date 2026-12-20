@@ -6,12 +6,15 @@ bundle on Windows (#95). Keep #95 open until a Windows tester records the result
 
 ## Build and distribute
 
+For the two-platform release follow the [desktop roadmap](DESKTOP_RELEASE.md).
+The command below builds a standalone Windows test package.
+
 From a clean checkout of the intended revision with Python 3.15, Docker Desktop
 and Compose v2 or later, run the following. The engine needs Linux amd64 build
 support and Docker API 1.48 or later for platform-specific image export.
 
 ```sh
-python scripts/package_windows.py 0.1.0-beta.1 --output /tmp/drift-release
+python scripts/package_windows.py 0.1.0-beta.3 --output /tmp/drift-release
 ```
 
 Record the Git revision, image ID and ZIP checksum together. Share the ZIP and
@@ -31,7 +34,7 @@ The image contains application code. User workspaces and keys stay outside it.
    docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
    docker compose version
    wsl --version
-   Get-FileHash .\Drift-0.1.0-beta.1-Windows-x64.zip -Algorithm SHA256
+   Get-FileHash .\Drift-0.1.0-beta.3-Windows-x64.zip -Algorithm SHA256
    ```
 
 2. Extract all files into a folder with spaces. Double-click **Start Drift.bat**.
