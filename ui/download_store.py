@@ -101,7 +101,7 @@ def publish_download(root, result, *, lock_timeout=None):
                 or (index == len(chain.pages) and page.next_page_fingerprint is not None)):
             raise DownloadError('Page chain integrity failure.')
         payload = decode(page.sanitized_body)
-        if not isinstance(payload, dict) or payload.get('ticker') not in (None, request.ticker) or payload.get('adjusted') is not False:
+        if not isinstance(payload, dict) or payload.get('ticker') not in (None, request.ticker) or payload.get('adjusted') is not request.adjusted:
             raise DownloadError('Unexpected provider response.')
         page_rows = payload.get('results') or []
         if not isinstance(page_rows, list) or len(page_rows) != page.row_count:
@@ -145,6 +145,8 @@ def publish_download(root, result, *, lock_timeout=None):
                 'missing_sessions': [day.isoformat() for day in sorted(expected - set(rows))],
                 'expected_sessions': len(expected), 'row_count': len(ordered)}
     table = pa.Table.from_pylist(ordered, schema=SCHEMA)
+    if request.adjusted:
+        table = table.replace_schema_metadata({b'drift.price_basis': b'split-adjusted'})
     sink = pa.BufferOutputStream()
     pq.write_table(table, sink, compression='zstd', version='2.6')
     parquet = sink.getvalue().to_pybytes()
@@ -154,6 +156,8 @@ def publish_download(root, result, *, lock_timeout=None):
                   'start': request.start.isoformat(), 'end': request.end.isoformat(),
                   'instrument': asdict(instrument), 'daily_contract': DAILY_CONTRACT,
                   'raw_hashes': [digest(value) for value in raw], 'parquet_hash': digest(parquet)}
+    if request.adjusted:
+        descriptor['adjusted'] = True
     identifier = digest(canonical(descriptor))
     coverage_bytes = canonical(coverage)
     manifest = dict(descriptor, dataset_id=identifier, schema_version=1,
@@ -162,7 +166,7 @@ def publish_download(root, result, *, lock_timeout=None):
                     retrieved_at=[page.retrieved_at for page in chain.pages],
                     page_fingerprints=[page.request_fingerprint for page in chain.pages],
                     pagination_complete=True, coverage_hash=digest(coverage_bytes),
-                    calendar='XNYS', adjusted=False, row_count=len(ordered),
+                    calendar='XNYS', adjusted=request.adjusted, row_count=len(ordered),
                     duplicate_policy='keep-first-identical-otherwise-reject',
                     coverage_limitations='Missing sessions may have no qualifying trades.',
                     page_metadata=[{'index': page.page_index, 'request_fingerprint': page.request_fingerprint,
@@ -260,7 +264,11 @@ def verify_download(path):
             if page.is_symlink() or digest(page.read_bytes()) != expected:
                 raise DownloadError('Artifact integrity failure.')
         parquet = pq.ParquetFile(path / 'bars.parquet')
-        if parquet.schema_arrow != SCHEMA or parquet.metadata.num_rows != manifest['row_count']:
+        adjusted = manifest['adjusted']
+        expected_metadata = {b'drift.price_basis': b'split-adjusted'} if adjusted else None
+        if (type(adjusted) is not bool or parquet.schema_arrow != SCHEMA
+                or parquet.schema_arrow.metadata != expected_metadata
+                or parquet.metadata.num_rows != manifest['row_count']):
             raise DownloadError('Artifact schema failure.')
         return manifest
     except (OSError, KeyError, ValueError, TypeError, pa.ArrowException):

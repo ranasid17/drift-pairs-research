@@ -37,8 +37,11 @@ class DailyRequest:
     ticker: str
     start: date
     end: date
+    adjusted: bool = False
 
     def __post_init__(self):
+        if type(self.adjusted) is not bool:
+            raise AdapterError(AdapterCode.INVALID_REQUEST)
         if not isinstance(self.ticker, str):
             raise AdapterError(AdapterCode.INVALID_REQUEST)
         ticker = self.ticker.strip().upper()
@@ -81,6 +84,10 @@ class _TickerTransport(Transport):
         self.bound_path = None
         self.bound_symbol = None
         self.validation_path = None
+        self.bound_adjusted = False
+
+    def _adjusted(self, path):
+        return self.bound_adjusted
 
     def _url(self, raw, *, original_path=None, symbol=None):
         try:
@@ -94,7 +101,7 @@ class _TickerTransport(Transport):
             for key, value in parse_qsl(parts.query, keep_blank_values=True, strict_parsing=True, max_num_fields=64):
                 if key.lower() in ('apikey', 'api_key', 'authorization', 'token', 'access_token', 'password', 'secret', 'cookie', 'set-cookie'):
                     continue
-                expected = {'adjusted': 'false', 'sort': 'asc', 'limit': '50000'}
+                expected = {'adjusted': 'true' if self.bound_adjusted else 'false', 'sort': 'asc', 'limit': '50000'}
                 if self.bound_path.startswith('/v3/reference/') or (key != 'cursor' and expected.get(key) != value):
                     raise ValueError()
                 if key == 'cursor' and not value:
@@ -122,22 +129,24 @@ class _TickerTransport(Transport):
                 for field in ('ticker', 'symbol'):
                     if field in record and record[field] != self.bound_symbol:
                         raise AdapterError(AdapterCode.SYMBOL_MISMATCH)
-        return super()._envelope(payload, path, self.bound_symbol)
+        return super()._envelope(payload, path, self.bound_symbol, adjusted=self.bound_adjusted)
 
-    def fetch_bound(self, path, surrogate_path, symbol, query='', *, on_page=None, resume_pages=()):
+    def fetch_bound(self, path, surrogate_path, symbol, query='', *, adjusted=False, on_page=None, resume_pages=()):
         if not self._online:
             raise ProviderError(FailureCode.OFFLINE)
         with self._lock:
             self.bound_path, self.validation_path, self.bound_symbol = path, surrogate_path, symbol
+            self.bound_adjusted = adjusted
             try:
                 url = 'https://api.massive.com' + path + query
                 return self._fetch(url, on_page=on_page, resume_pages=resume_pages)
             finally:
                 self.bound_path = self.validation_path = self.bound_symbol = None
+                self.bound_adjusted = False
 
 
 class DailyProvider:
-    """Resolve one active US-listed USD stock/ETF and retrieve unadjusted daily bars."""
+    """Resolve one active US-listed USD stock/ETF and retrieve daily bars."""
     def __init__(self, credential, *, online=False, adapter=None, policy=None, **transport_options):
         if policy is None:
             policy = Policy(allowed_hosts=('api.massive.com',))
@@ -200,7 +209,9 @@ class DailyProvider:
                     raise AdapterError(AdapterCode.INVALID_RESPONSE)
             if on_page is not None:
                 on_page(page)
+        adjustment = 'true' if request.adjusted else 'false'
         chain = self._transport.fetch_bound(path, surrogate, instrument.ticker,
-                                           '?adjusted=false&sort=asc&limit=50000', on_page=checked_page,
+                                           f'?adjusted={adjustment}&sort=asc&limit=50000',
+                                           adjusted=request.adjusted, on_page=checked_page,
                                            resume_pages=resume_pages)
         return DailyResult(instrument, request, chain)

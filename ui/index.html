@@ -186,6 +186,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <button id="resolve" class="secondary" type="button">Look up ticker</button>
 <label>Start date<input id="from" type="date" aria-describedby="request-error"></label>
 <label>End date<input id="to" type="date" aria-describedby="request-error"></label>
+<label>Price basis<select id="download-basis"><option value="split">Split-adjusted</option><option value="raw" selected>Raw (unadjusted)</option></select></label>
 <button id="preview">Review request</button>
 </form>
 <p id="request-error" class="problem" role="alert" tabindex="-1"></p>
@@ -194,7 +195,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <table id="request-preview-table" aria-label="Request details"><tbody>
 <tr><th scope="row">Ticker</th><td id="preview-ticker"></td></tr>
 <tr><th scope="row">Requested</th><td id="period" class="date-range"></td></tr>
-<tr><th scope="row">Data format</th><td>Vendor daily bars · Unadjusted · Parquet</td></tr>
+<tr><th scope="row">Data format</th><td id="preview-format"></td></tr>
 <tr><th scope="row">Destination</th><td id="destination"></td></tr>
 </tbody></table>
 <p class="muted">This preview expires in 10 minutes.</p><button id="download" type="button">Download and save</button></div>
@@ -208,7 +209,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <tr><th scope="row">Requested</th><td id="download-requested" class="date-range"></td></tr>
 <tr><th scope="row">Observed</th><td id="download-observed" class="date-range"></td></tr>
 <tr><th scope="row">Rows saved</th><td id="download-rows"></td></tr>
-<tr><th scope="row">Price basis</th><td>Daily · Raw (unadjusted)</td></tr>
+<tr><th scope="row">Price basis</th><td id="result-basis"></td></tr>
 </tbody></table>
 <div class="actions" id="download-result" hidden><a id="open-result" class="button-link" href="#saved">Open saved result</a><a id="export-result" class="button-link secondary">Export Parquet</a></div>
 <div id="download-coverage" class="coverage-panel" hidden></div>
@@ -216,7 +217,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <button id="cancel" class="secondary" hidden>Cancel download</button>
 </section>
 </div>
-<section id="page-saved" hidden><h2 id="saved-title" tabindex="-1">Saved data</h2><p>Vendor daily bars · Unadjusted. Prices can jump at splits.</p>
+<section id="page-saved" hidden><h2 id="saved-title" tabindex="-1">Saved data</h2><p>Raw prices can jump at splits. Split-adjusted prices account for splits only.</p>
 <details id="library-catalog" open><summary>Browse saved datasets</summary>
 <form id="library-controls" role="search" aria-label="Saved data">
 <label>Filter by ticker <input id="library-filter" maxlength="16" autocomplete="off" spellcheck="false"></label>
@@ -229,7 +230,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <div id="library-list"></div></div>
 <template id="catalog-group-template">
 <details class="catalog-group"><summary><strong></strong><span class="catalog-count"></span></summary>
-<table><thead><tr><th scope="col">Requested</th><th scope="col" class="row-count">Rows</th><th scope="col">Coverage</th><th scope="col">Acquired</th></tr></thead><tbody></tbody></table></details>
+<table><thead><tr><th scope="col">Requested</th><th scope="col">Price basis</th><th scope="col" class="row-count">Rows</th><th scope="col">Coverage</th><th scope="col">Acquired</th></tr></thead><tbody></tbody></table></details>
 </template>
 <p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button></details>
 <p id="dataset-status" role="status"></p>
@@ -238,7 +239,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <tr><th scope="row">Requested</th><td id="dataset-requested" class="date-range"></td></tr>
 <tr><th scope="row">Observed</th><td id="dataset-observed" class="date-range"></td></tr>
 <tr><th scope="row">Acquired</th><td id="dataset-acquired"></td></tr>
-<tr><th scope="row">Price basis</th><td>Raw (unadjusted)</td></tr>
+<tr><th scope="row">Price basis</th><td id="dataset-basis"></td></tr>
 </tbody></table>
 <details id="dataset-coverage-box"><summary id="dataset-coverage-label">Coverage</summary><div id="dataset-coverage" class="coverage-panel"></div></details>
 <p id="dataset-chart-label" class="muted"></p><svg id="dataset-chart" role="img" aria-label="Daily close prices in US dollars" aria-describedby="dataset-chart-label dataset-inspect-help"></svg>

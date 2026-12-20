@@ -222,11 +222,13 @@ class Application:
                     raise ValueError()
                 info = library.dataset(self.workspace, dataset_id)
                 if action == 'parquet':
+                    basis = '-split-adjusted' if info['adjusted'] else '-raw'
+                    filename = f"drift-{info['ticker']}{basis}.parquet"
                     target = self.workspace / 'downloads/v1/datasets' / dataset_id / 'bars.parquet'
                     source = target.open('rb')
                     start('200 OK', [('Content-Type', 'application/vnd.apache.parquet'),
                                      ('Content-Length', str(target.stat().st_size)),
-                                     ('Content-Disposition', 'attachment; filename="drift-' + info['ticker'] + '.parquet"'),
+                                     ('Content-Disposition', f'attachment; filename="{filename}"'),
                                      ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
                     def chunks():
                         with source:
@@ -301,7 +303,8 @@ class Application:
                     raise ValueError()
                 return dict(pairs)
             data = json.loads(env['wsgi.input'].read(size), object_pairs_hook=unique_fields)
-            if not isinstance(data, dict) or set(data) != fields:
+            optional = {'adjusted'} if 'start' in fields else set()
+            if not isinstance(data, dict) or not fields <= data.keys() <= fields | optional:
                 raise ValueError()
         except (ValueError, RecursionError):
             raise InputError('INVALID_REQUEST', 'Check the submitted fields.', '400 Bad Request') from None
@@ -361,7 +364,7 @@ class Application:
                 if result['state'] == 'completed':
                     manifest = read_download(self.workspace, result['dataset_id'])
                     result['result'] = {key: manifest[key] for key in
-                                        ('ticker', 'start', 'end', 'observed_start', 'observed_end',
+                                        ('ticker', 'start', 'end', 'adjusted', 'observed_start', 'observed_end',
                                          'row_count', 'page_fingerprints', 'parquet_hash')}
                     result['coverage_runs'] = coverage_runs(manifest['start'], manifest['end'], result['coverage'])
                     result['result']['location'] = str(self.workspace / 'downloads/v1/datasets' /

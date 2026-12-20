@@ -4,8 +4,8 @@
   active US-listed USD common stock or ETF, daily frequency, up to five
   calendar years per request. A lookup today cannot establish historical
   listing continuity or entitlement. Coverage depends on the subscription.
-- **Prices.** These are vendor daily bars, unadjusted. Splits can produce
-  jumps. There is no dividend adjustment, total return, pair alignment or
+- **Prices.** Choose raw or split-adjusted vendor daily bars. Raw prices can jump
+  at splits. There is no dividend adjustment, total return, pair alignment or
   research-readiness assessment. The separate [pilot decision](https://github.com/ranasid17/drift-quant/issues/1)
   applies only to its reviewed XOM/XLE data. Minute coverage remains incomplete.
 - **Coverage.** Completed means the download was saved. A successful request

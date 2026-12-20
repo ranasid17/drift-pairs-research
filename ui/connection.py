@@ -56,8 +56,11 @@ def request_for(data):
         raise InputError('REVERSED_DATES', 'Choose an end date on or after the start date.')
     if end > datetime.now(EASTERN).date():
         raise InputError('FUTURE_DATE', 'Choose today or an earlier date in New York.')
+    adjusted = data.get('adjusted', False)
+    if type(adjusted) is not bool:
+        raise InputError('INVALID_BASIS', 'Choose raw or split-adjusted prices.')
     try:
-        return ticker, DailyRequest(ticker, start, end)
+        return ticker, DailyRequest(ticker, start, end, adjusted)
     except AdapterError:
         raise InputError('RANGE_TOO_LONG', 'Choose a range of five calendar years or less.') from None
 
@@ -102,7 +105,7 @@ class FixtureAdapter:
                     base += elapsed // 18 - abs(elapsed % 89 - 44) // 3
                 rows.append({'t': int(stamp.timestamp()*1000), 'o': base, 'h': base + 3,
                              'l': base - 1, 'c': base + 1, 'v': 1200})
-            payload = {'status': 'OK', 'ticker': ticker, 'adjusted': False, 'results': rows}
+            payload = {'status': 'OK', 'ticker': ticker, 'adjusted': parse_qs(urlsplit(url).query).get('adjusted') == ['true'], 'results': rows}
             if self.slow and len(rows) > 1:
                 if parse_qs(urlsplit(url).query).get('cursor') == ['second']:
                     if ticker == 'SPY' and not self.rate_limited:
@@ -171,7 +174,7 @@ class Preview:
 
     def response(self):
         return dict(preview_id=self.identifier, start=self.request.start.isoformat(),
-                    end=self.request.end.isoformat(), frequency='day', adjusted=False,
+                    end=self.request.end.isoformat(), frequency='day', adjusted=self.request.adjusted,
                     destination='Local workspace / downloads / v1', expires_in=PREVIEW_SECONDS)
 
 

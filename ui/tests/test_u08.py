@@ -52,6 +52,39 @@ class DownloadFlowTests(ConnectionTests):
                         self.assertEqual(result['state'], 'failed', result)
                         self.assertIsNone(result['dataset_id'])
 
+    def test_raw_and_adjusted_downloads_coexist(self):
+        self.app.close()
+        policy = Policy(allowed_hosts=('api.massive.com',), requests_per_minute=1000000)
+        with JobWorker(self.root, adapter=FixtureAdapter(), share_dispatch=False, policy=policy) as worker:
+            self.start(jobs=worker)
+            self.app.job_session = self.app.job_inputs
+            self.connect()
+            dataset_ids = set()
+            for adjusted in (False, True):
+                status, preview = self.preview(ticker='NVDA', adjusted=adjusted)
+                self.assertEqual(status, 200)
+                self.assertIs(preview['adjusted'], adjusted)
+                status, job = self.call('jobs', {'preview_id': preview['preview_id'],
+                                                'idempotency_key': f'fixture-basis-{adjusted}'})
+                self.assertEqual(status, 202)
+                for _ in range(500):
+                    _, result = self.call('jobs/' + job['job_id'])
+                    if result['state'] in ('completed', 'failed'):
+                        break
+                    time.sleep(.01)
+                self.assertEqual(result['state'], 'completed', result)
+                self.assertIs(result['request']['adjusted'], adjusted)
+                self.assertIs(result['result']['adjusted'], adjusted)
+                dataset_ids.add(result['dataset_id'])
+                schema = pq.read_schema(result['result']['location'])
+                expected = b'split-adjusted' if adjusted else None
+                self.assertEqual((schema.metadata or {}).get(b'drift.price_basis'), expected)
+            self.call('session/disconnect', {})
+            _, catalog = self.call('datasets')
+            self.assertEqual(len(dataset_ids), 2)
+            self.assertEqual({item['id'] for item in catalog['items']}, dataset_ids)
+            self.assertEqual({item['adjusted'] for item in catalog['items']}, {False, True})
+
     def test_fixture_download_and_verified_parquet(self):
         self.app.close()
         with JobWorker(self.root, adapter=FixtureAdapter(), share_dispatch=False,

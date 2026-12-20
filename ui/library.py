@@ -113,7 +113,7 @@ def dataset(root, dataset_id):
     coverage = json.loads((target / 'coverage.json').read_bytes())
     acquired = acquisition_time(manifest)
     return {'id': dataset_id, 'ticker': manifest['ticker'], 'start': manifest['start'],
-            'end': manifest['end'], 'observed_start': manifest['observed_start'],
+            'end': manifest['end'], 'adjusted': manifest['adjusted'], 'observed_start': manifest['observed_start'],
             'observed_end': manifest['observed_end'], 'row_count': manifest['row_count'],
             'acquired_at': acquired.isoformat() if acquired != UNDATED else None,
             'coverage': coverage, 'page_count': len(manifest['page_fingerprints']),

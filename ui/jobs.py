@@ -153,7 +153,7 @@ class JobWorker:
 
     @staticmethod
     def _request_descriptor(request):
-        return {'version': CHECKPOINT_VERSION, 'contract': DAILY_CONTRACT, 'adjusted': False,
+        return {'version': CHECKPOINT_VERSION, 'contract': DAILY_CONTRACT, 'adjusted': request.adjusted,
                 'provider': 'massive', 'frequency': 'day', 'ticker': request.ticker,
                 'start': request.start.isoformat(), 'end': request.end.isoformat()}
 
@@ -183,7 +183,7 @@ class JobWorker:
         try:
             descriptor = _unseal(row['descriptor'])
             request = DailyRequest(descriptor['ticker'], date.fromisoformat(descriptor['start']),
-                                   date.fromisoformat(descriptor['end']))
+                                   date.fromisoformat(descriptor['end']), descriptor['adjusted'])
             if descriptor != self._request_descriptor(request):
                 raise ValueError('checkpoint version')
             return request
@@ -266,7 +266,7 @@ class JobWorker:
         try:
             request = self._frozen_request(row)
             details = {'ticker': request.ticker, 'start': request.start.isoformat(),
-                       'end': request.end.isoformat()}
+                       'end': request.end.isoformat(), 'adjusted': request.adjusted}
         except JobError:
             details = None
         return {'job_id': row['id'], 'state': row['state'], 'completed_pages': row['pages'],

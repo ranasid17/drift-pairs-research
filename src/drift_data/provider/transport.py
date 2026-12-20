@@ -98,6 +98,9 @@ class Transport:
         self._rate_sleep = rate_sleep or sleep
         self._lock = threading.Lock()
 
+    def _adjusted(self, path):
+        return False
+
     def _url(self, raw, *, original_path=None, symbol=None):
         failed = False
         try:
@@ -125,9 +128,10 @@ class Transport:
             if ticker is not None and (ticker not in ("XOM", "XLE") or symbol is not None and ticker != symbol):
                 raise ValueError()
             if "/aggs/" in parts.path or "/open-close/" in parts.path:
-                if clean.get("adjusted", "false") != "false":
+                adjusted = "true" if self._adjusted(parts.path) else "false"
+                if clean.get("adjusted", adjusted) != adjusted:
                     raise ValueError()
-                clean["adjusted"] = "false"
+                clean["adjusted"] = adjusted
             url = urlunsplit(("https", parts.hostname, parts.path, urlencode(sorted(clean.items())), ""))
             if self._credential._value in url:
                 raise ValueError()
@@ -208,7 +212,7 @@ class Transport:
             delay = server_wait if server_wait is not None else min(60, 2**(attempt-1)+jitter)
             self._wait(delay,deadline,pages,attempt,rate_limited=not failed and response.status == 429)
 
-    def _envelope(self, payload, path, symbol):
+    def _envelope(self, payload, path, symbol, *, adjusted=False):
         if not isinstance(payload,dict):
             raise ProviderError(FailureCode.RESPONSE)
         status=payload.get("status")
@@ -221,7 +225,8 @@ class Transport:
             if name in payload and payload[name] != symbol:
                 raise ProviderError(FailureCode.RESPONSE)
         if "/aggs/" in path or "/open-close/" in path:
-            if status not in ("OK","DELAYED") or ("/aggs/" in path and payload.get("adjusted") is not False) or ("adjusted" in payload and payload["adjusted"] is not False):
+            if (status not in ("OK", "DELAYED")
+                    or ("/aggs/" in path or "adjusted" in payload) and payload.get("adjusted") is not adjusted):
                 raise ProviderError(FailureCode.RESPONSE)
         if "/open-close/" in path:
             if not all(key in payload for key in ("open","close","from")) or payload["from"] != path.rsplit("/",1)[-1]:
@@ -274,6 +279,7 @@ class Transport:
                         or _hash(page.sanitized_body) != page.storage_hash):
                     raise ProviderError(FailureCode.RESPONSE)
                 payload = decode(page.sanitized_body)
+                self._envelope(payload, initial.path, symbol)
                 cursor = payload.get("next_url")
                 next_url = self._url(cursor, original_path=initial.path, symbol=symbol) if cursor else None
                 if (page.next_page_fingerprint != (_hash(next_url.encode()) if next_url else None)
