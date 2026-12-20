@@ -306,16 +306,35 @@
   checkStatus.hidden = true;
   $('cancel').before(checkStatus);
 
+  let activityRequest = '', activityMessage = '';
+  function detailRows(container, labels, text) {
+    container.replaceChildren();
+    if (!text) return;
+    text.split(' · ').forEach((part, i) => {
+      const row = document.createElement('tr');
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = labels[i] || 'Details';
+      const value = document.createElement('td');
+      value.textContent = part;
+      row.append(heading, value);
+      container.append(row);
+    });
+  }
+
   function activity(title, message, request = '', cancellable = false, spokenMessage = message) {
     const previousTitle = $('activity-title').textContent;
-    const previousMessage = $('download-status').textContent;
+    const previousMessage = activityMessage;
     if (!cancellable && document.activeElement === $('cancel')) $('activity-title').focus();
     checkStatus.hidden = true;
     $('cancel').hidden = !cancellable;
     $('activity').hidden = false;
     $('activity-title').textContent = title;
-    $('active-request').textContent = request;
-    $('download-status').textContent = message;
+    activityRequest = request;
+    activityMessage = message;
+    detailRows($('active-request'), request.includes(' · ') ? ['Ticker', 'Requested', 'Frequency', 'Price basis'] : ['Request'], request);
+    detailRows($('download-status'), /^\d+ pages? received/.test(message) ? ['Pages', 'Rows', 'Status'] : ['Status'], message);
+    $('activity-details').hidden = !request && !message;
     $('download-coverage').hidden = true;
     $('download-summary').hidden = true;
     $('download-result').hidden = true;
@@ -332,7 +351,7 @@
     const delay = retryDelays[failures++];
     const transient = !error?.status || error.status >= 500 || [408, 429].includes(error.status);
     const title = cancelUnconfirmed ? 'Cancellation unconfirmed' : 'Reconnecting to download';
-    const request = $('active-request').textContent;
+    const request = activityRequest;
     if (delay && transient) {
       activity(title, 'Checking again in ' + delay / 1000 + (delay === 1000 ? ' second.' : ' seconds.'), request);
       pollTimer = setTimeout(jobId ? pollJob : discover, delay);
@@ -346,7 +365,7 @@
 
   checkStatus.onclick = () => {
     failures = 0;
-    activity('Checking download status', '', $('active-request').textContent);
+    activity('Checking download status', '', activityRequest);
     $('activity-title').focus();
     discover(true);
   };

@@ -216,6 +216,10 @@
       ' · USD · ' + priceBasis + ' · Volume below · Breaks mark missing sessions';
     chart.setAttribute('aria-label', title);
     $('dataset-chart-label').textContent = title + ' · ' + bars[0].session_date + ' to ' + bars.at(-1).session_date;
+    $('chart-details').hidden = false;
+    $('chart-description').textContent = (candles ? 'Daily candles (hollow up, filled down)' : 'Daily close') + ' · USD · Volume below';
+    $('chart-basis').textContent = priceBasis;
+    renderDateRange($('chart-range'), bars[0].session_date, bars.at(-1).session_date);
     const minimum = Math.min(...prices), maximum = Math.max(...prices);
     const padding = maximum === minimum ? Math.max(Math.abs(maximum) * .015, .01) : 0;
     const low = minimum - padding, high = maximum + padding;
@@ -410,6 +414,7 @@
       setRange(0, rows.length);
     } else {
       chart.replaceChildren();
+      $('chart-details').hidden = true;
       $('dataset-chart-label').textContent = 'No close prices to chart.';
     }
     $('dataset-page').textContent = rows.length ? rows.length + (rows.length === 1 ? ' saved row' : ' saved rows') : 'No bars were returned.';
