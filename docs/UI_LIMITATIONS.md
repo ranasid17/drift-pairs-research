@@ -1,12 +1,17 @@
 # Download UI limitations
 
-- **Scope.** One local user and one active job per workspace. Choose one
-  active US-listed USD common stock or ETF, daily frequency, up to five
+- **Scope.** One local user and one active job per workspace. Choose up to 20
+  active US-listed USD common stocks or ETFs, daily frequency, up to five
   calendar years per request. A lookup today cannot establish historical
   listing continuity or entitlement. Coverage depends on the subscription.
-- **Prices.** Choose raw or split-adjusted vendor daily bars. Raw prices can jump
+- **Options.** Review one underlying across up to 64 session and expiration
+  pairs within a 92-day span. The preview allows up to 48 contracts and
+  480 contract days. An empty listing can reflect the expiration or strike
+  selection. Narrow a large request by choosing one side, fewer dates or a
+  smaller strike range. Option bars are unadjusted. See the [options guide](OPTIONS.md).
+- **Stock prices.** Choose raw or split-adjusted vendor daily bars. Raw prices can jump
   at splits. There is no dividend adjustment, total return, pair alignment or
-  research-readiness assessment. The separate [pilot decision](https://github.com/ranasid17/drift-quant/issues/1)
+  research-readiness assessment. The separate [pilot decision](https://github.com/ranasid17/drift-pairs-research/issues/1)
   applies only to its reviewed XOM/XLE data. Minute coverage remains incomplete.
 - **Coverage.** Completed means the download was saved. A successful request
   can return partial or empty data. Missing sessions may have had no trades.
