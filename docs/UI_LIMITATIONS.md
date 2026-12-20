@@ -21,8 +21,7 @@
   results. Keep the same project and volume. Removing the volume loses
   that workspace. Export files separately. Browsing saved results requires
   neither a key nor a provider call.
-- **Evidence.** The offline fixture, simulation controls and existing pilot
-  viewer cannot prove a live download. Browser testing covers Apple silicon
+- **Evidence.** The offline fixture cannot prove a live download. Browser testing covers Apple silicon
   with Chrome. Spoken screen-reader output and a physical-phone retest
   have not been confirmed.
   Vinay's host and feedback remain unconfirmed. See the [receipt](U12_RECEIPT.md).

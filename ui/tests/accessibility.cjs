@@ -180,17 +180,8 @@ async function run() {
       await shot('accessibility-focus-desktop.png');
 
       await page.setViewportSize({width:320,height:800});
-      await page.getByRole('link',{name:'Pilot data',exact:true}).press('Enter');
-      await page.locator('#pilot-title:focus').waitFor();
-      await page.locator('#simulator summary').press('Enter');
-      await page.locator('#connect').press('Enter');
-      await page.getByRole('button',{name:'Review simulation'}).press('Enter');
-      await page.locator('#gap').press('Enter');
-      await heading('Synthetic sample result');
-      await page.locator('#session-slider').press('End');
-      assert.match(await page.locator('#workspace-status').innerText(), /2026-10-05.*Close 103/);
-      await audit('320px light, fixture pilot');
-      await reflow('320px light, fixture pilot reflow');
+      await audit('320px light, download workspace');
+      await reflow('320px light, download workspace');
       assert.deepEqual(failures, []);
     }
     console.log(baseline ? 'Baseline recorded.' : 'PASS: accessibility rules, focus, progress recovery, touch, table scroll, export and restart.');

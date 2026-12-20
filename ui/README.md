@@ -14,18 +14,16 @@ mkdir -p "$HOME/drift-workspace"
 Start the local service from the repository root.
 
 ```sh
-python ui/app.py --workspace-root "$HOME/drift-workspace" --pilot-root "$PWD"
+python ui/app.py --workspace-root "$HOME/drift-workspace"
 ```
 
-Open the printed URL. The pilot root is optional and points to a checkout containing the accepted local pilot data. With no pilot data the workspace and simulated download flow remain available. Press Ctrl-C to stop. Use `--port` to choose a different local port.
 
 ## U07 connection and request review
 
 The launch command above opens the production connection form on loopback.
 Enter your own Massive key only in the masked browser field. Connect checks
 one AAPL reference record. A successful check establishes reference access.
-Historical entitlements depend on the plan and requested dates. The pilot
-viewer works offline. The separate simulation at the bottom uses sample data.
+Historical entitlements depend on the plan and requested dates. Open the printed URL to browse saved downloads offline.
 
 ### Offline review
 

@@ -210,9 +210,6 @@ async function run() {
     await page.locator('#dataset-coverage-label').click();
     await saved.getByText('Within available history').waitFor();
     assert.match(await saved.innerText(), /2025-01-08/);
-    await page.getByRole('link', {name: 'Pilot data', exact: true}).click();
-    await page.locator('#show-real').waitFor();
-    await page.locator('#simulator').waitFor();
     await page.getByRole('link', {name: 'New download', exact: true}).click();
     await connect();
     await download('2025-01-04', '2025-01-05');

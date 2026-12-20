@@ -28,7 +28,7 @@ class ConnectionTests(unittest.TestCase):
         self.start()
 
     def start(self, **options):
-        self.app = Application(self.root, None, 8765, fixture=True, clock=lambda: self.now, **options)
+        self.app = Application(self.root, 8765, fixture=True, clock=lambda: self.now, **options)
         self.addCleanup(self.app.close)
         self.cookie = self.csrf = ''
         self.bootstrap()

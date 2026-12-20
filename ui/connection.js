@@ -83,7 +83,6 @@
       if (current !== revision) return;
       session = info;
       $('fixture').hidden = !info.fixture;
-      $('simulator').hidden = !info.fixture;
       $('key-label').textContent = info.fixture ? 'Demo key' : 'Massive API key';
       $('from').value ||= info.dates.start;
       $('to').value ||= info.dates.end;

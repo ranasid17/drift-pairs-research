@@ -237,7 +237,7 @@ class JobTests(unittest.TestCase):
         adapter = BlockingAdapter()
         worker = self.worker(adapter)
         authority = '127.0.0.1:8765'
-        app = Application(self.root, None, 8765, jobs=worker,
+        app = Application(self.root, 8765, jobs=worker,
                           job_session=lambda sid, preview: (REQUEST, CREDENTIAL))
 
         def call(path, *, method='GET', cookie='', csrf='', data=None):

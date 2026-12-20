@@ -21,7 +21,7 @@ class LibraryTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.app = Application(self.root, None, 8765)
+        self.app = Application(self.root, 8765)
         self.addCleanup(self.app.close)
 
     def request(self, path):
