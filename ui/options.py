@@ -1,0 +1,176 @@
+"""Local options workspace. Each online step runs at most one chain or contract day."""
+from datetime import date, datetime
+import json
+import re
+from types import SimpleNamespace
+
+from drift_data.option_audit import audit
+from drift_data.option_download import cancel, read_job, run, start, summary
+from drift_data.option_plan import read_chain, save_plan
+from drift_data.options import Selection, acquire
+from drift_data.provider.errors import FailureCode, ProviderError
+from drift_data.provider.http import HTTPSAdapter
+from drift_data.schemas import ContractError
+from drift_data.storage.store import Store, StorageError
+
+from .connection import EASTERN, FixtureAdapter, InputError
+from .download_store import scheduled_sessions
+
+
+class SessionAdapter:
+    """Recheck the browser session before dispatch, including retries after a wait."""
+    def __init__(self, app, session_id, credential):
+        self.app, self.session_id, self.credential = app, session_id, credential
+        self.adapter = FixtureAdapter() if app.fixture else HTTPSAdapter()
+
+    def send(self, url, headers, **limits):
+        with self.app.lock:
+            self.app._expire()
+            session = self.app.session
+            if (not session or session['id'] != self.session_id
+                    or session['connection'].credential is not self.credential):
+                raise ProviderError(FailureCode.CREDENTIAL)
+        return self.adapter.send(url, headers, **limits)
+
+
+def schedule(data):
+    first, last = date.fromisoformat(data['start']), date.fromisoformat(data['end'])
+    expiries = sorted({date.fromisoformat(value) for value in data['expiries']})
+    if (data['symbol'] not in ('XLE', 'XOM') or not 0 <= (last-first).days <= 92
+            or not date(2014, 6, 2) <= first <= last < datetime.now(EASTERN).date()
+            or not 1 <= len(expiries) <= 4 or any(e < first or e.year > 2099 for e in expiries)):
+        raise ValueError()
+    requests = [dict(symbol=data['symbol'], session=str(day), expiry=str(expiry))
+                for day in scheduled_sessions(first, last) for expiry in expiries if day <= expiry]
+    if not 1 <= len(requests) <= 64:
+        raise InputError('RANGE', 'Choose a range covering 1 to 64 session and expiration pairs.')
+    return requests
+
+
+def describe(store, job, *, detail=False):
+    plan, state = read_job(store, job)
+    tasks = plan['tasks']
+    symbols = {t['symbol'] for t in tasks}
+    observed = sum(1 for result in state['results'] if result and result['status'] == 'observed')
+    item = dict(summary(state), symbols=sorted(symbols), start=tasks[0]['session'],
+                end=tasks[-1]['session'], contracts=len({t['ticker'] for t in tasks}),
+                bars=observed)
+    if not detail:
+        return item
+    report = audit(SimpleNamespace(data_root=store.root), job)
+    terms = {}
+    for snapshot in plan['chains']:
+        _, rows = read_chain(store, snapshot)
+        terms.update({row['contract_id']: row for row in rows})
+    bars = {(b['session'], b['contract_id']): b for b in report['option_daily_bars']}
+    history = []
+    for task, coverage in zip(tasks, report['option_coverage'], strict=True):
+        contract = terms[task['contract_id']]
+        bar = bars.get((task['session'], task['contract_id']))
+        history.append(dict(session=task['session'], expiry=task['expiry'], ticker=task['ticker'],
+                            symbol=task['symbol'], right=contract['right'], strike=contract['strike'],
+                            contract_id=task['contract_id'], style=contract['exercise_style'],
+                            shares=contract['shares_per_contract'], status=coverage['status'],
+                            close=bar['close'] if bar else None, volume=bar['volume_contracts'] if bar else None))
+    return dict(item, history=history, adjustments=report['capabilities']['adjustments'])
+
+
+def catalog(root):
+    jobs = root / 'options' / 'jobs'
+    if not jobs.is_dir():
+        return []
+    store = Store(root)
+    items = []
+    for path in sorted(jobs.iterdir(), key=lambda p: p.stat().st_mtime_ns, reverse=True):
+        if path.is_symlink() or not re.fullmatch('[a-f0-9]{32}', path.name):
+            continue
+        try:
+            item = describe(store, path.name)
+            item['updated'] = datetime.fromtimestamp((path / 'state.json').stat().st_mtime, EASTERN).isoformat()
+            items.append(item)
+        except (StorageError, ValueError, OSError, KeyError, TypeError):
+            items.append({'unavailable': True})
+    return items
+
+
+def perform(root, action, data, access):
+    if action == 'schedule':
+        return {'requests': schedule(data)}
+    if action == 'discover':
+        selection = Selection(data['symbol'], date.fromisoformat(data['session']),
+                              date.fromisoformat(data['expiry']))
+        result = acquire(root, selection, **access)
+        if result['status'] not in ('observed', 'empty'):
+            raise InputError('DISCOVERY', 'Could not retrieve listings. Check options access and retry.')
+        return result
+    if action == 'preview':
+        if not isinstance(data['chains'], list):
+            raise ValueError()
+        try:
+            return save_plan(root, data['chains'], right=data['right'],
+                             strike_min=data['low'] or None, strike_max=data['high'] or None)
+        except ContractError:
+            raise InputError('FILTERS', 'Check the strike range and select 1–48 contracts, up to 480 contract days.') from None
+    if action == 'start':
+        return start(root, data['plan'])
+    if action == 'step':
+        return run(root, data['job'], limit=1, **access)
+    if action == 'cancel':
+        return cancel(root, data['job'])
+    raise ValueError()
+
+
+def handle(app, env, session_id, action):
+    root = app.workspace / 'fixture-options' if app.fixture else app.workspace
+    try:
+        if env['REQUEST_METHOD'] == 'GET':
+            if action == 'library':
+                return {'items': catalog(root)}
+            if re.fullmatch('[a-f0-9]{32}', action):
+                return describe(Store(root), action, detail=True)
+            raise ValueError()
+        size = int(env.get('CONTENT_LENGTH') or 0)
+        if (env['REQUEST_METHOD'] != 'POST' or not 0 < size <= 8192
+                or env.get('CONTENT_TYPE') != 'application/json' or env.get('QUERY_STRING')):
+            raise ValueError()
+        data = json.loads(env['wsgi.input'].read(size))
+        if not isinstance(data, dict):
+            raise ValueError()
+        with app.lock:
+            app._expire()
+            if not app.session or app.session['id'] != session_id:
+                raise InputError('INVALID_SESSION', 'Reconnect to continue.', '403 Forbidden')
+            connection = app.session['connection']
+            credential = connection.credential
+            if not credential:
+                raise InputError('CREDENTIAL_REQUIRED', 'Connect to Massive to continue.', '409 Conflict')
+            if connection.busy:
+                raise InputError('BUSY', 'Wait for the current request to finish.', '409 Conflict')
+            if action == 'start' and (not app.session.get('option_plan')
+                                      or app.session['option_plan'] != data['plan']):
+                raise InputError('INVALID_PREVIEW', 'Review the options request again.')
+            if action in ('discover', 'preview'):
+                app.session.pop('option_plan', None)
+            connection.busy = True
+        try:
+            access = dict(online=True, credential=credential, share_dispatch=not app.fixture,
+                          adapter=SessionAdapter(app, session_id, credential))
+            result = perform(root, action, data, access)
+            with app.lock:
+                if not app.session or app.session['id'] != session_id:
+                    raise InputError('INVALID_SESSION', 'Reconnect to continue.', '403 Forbidden')
+                if action == 'preview':
+                    app.session['option_plan'] = result['plan']
+                if action == 'start':
+                    app.session.pop('option_plan', None)
+            return result
+        finally:
+            with app.lock:
+                connection.busy = False
+    except InputError:
+        raise
+    except (ValueError, KeyError, TypeError, ArithmeticError, RecursionError, OverflowError):
+        raise InputError('INVALID_OPTIONS', 'Check the dates, expiration and option filters.') from None
+    except (ProviderError, StorageError, OSError):
+        raise InputError('OPTIONS_UNAVAILABLE', 'Check your connection and saved options data, then retry.',
+                         '409 Conflict') from None

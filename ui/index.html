@@ -156,6 +156,17 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 .controls label{flex-basis:100%}
 .controls>button{width:100%}
 }
+#option-fields{border:0;margin:0;padding:0;min-width:0}
+#option-fields label{flex-basis:21%;min-width:145px}
+#option-fields select,#opt-explorer select{width:100%;min-width:0}
+#opt-selection{max-height:14rem;overflow:auto}
+#opt-table,#opt-library,#stock-heading,#opt-chart{margin-top:1rem}
+#opt-table :is(td,th){text-align:center}
+#opt-table :is(td,th):nth-child(3){background:var(--tint);font-weight:650}
+#opt-table button{min-height:36px;padding:.25rem .6rem}
+#opt-detail{overflow-wrap:anywhere}
+#opt-chart{width:100%;max-width:880px;background:var(--raised);border-radius:6px}
+@media(max-width:640px){#option-fields label{flex-basis:100%}}
 </style></head><body>
 <a class="skip-link" href="#workspace">Skip to workspace</a>
 <header><div class="shell"><h1>Drift</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#saved">Saved data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
@@ -182,7 +193,9 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <div id="interrupted"></div>
 </section>
 <section id="builder" hidden>
-<h2>Daily price history</h2>
+<div class="line"><h2>Daily price history</h2>
+<label>Asset type<select id="asset-type"><option value="stock">Stocks &amp; ETFs</option><option value="options">Options</option></select></label></div>
+<div id="stock-builder">
 <p class="muted">Enter up to 20 US stocks or ETFs separated by commas. Choose up to five years of daily bars. Both dates are included.</p>
 <div id="update-mode" hidden><p id="update-note"></p><button class="secondary" id="exit-update">Start a new request</button></div>
 <form id="lookup" class="controls" novalidate>
@@ -203,7 +216,29 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <tr><th scope="row">Destination</th><td id="destination"></td></tr>
 </tbody></table>
 <p class="muted">This preview expires in 10 minutes.</p><button id="download" type="button">Download and save</button></div>
-</section>
+</div>
+<div id="option-builder" hidden>
+<p class="muted">Review up to 48 contracts and 480 contract days. Narrow the strike range for larger chains. Daily prices are unadjusted.</p>
+<form id="option-form">
+<fieldset class="controls" id="option-fields">
+<label>Underlying<select id="opt-symbol"><option>XOM</option><option>XLE</option></select></label>
+<label>Start date<input required type="date" id="opt-from"></label>
+<label>End date<input required type="date" id="opt-to"></label>
+<label>Expiration<input required type="date" id="opt-expiry"></label>
+<label>Second expiration (optional)<input type="date" id="opt-second"></label>
+<label>Contracts<select id="opt-right"><option value="both">Calls and puts</option><option value="call">Calls</option><option value="put">Puts</option></select></label>
+<label>Minimum strike ($)<input type="number" step="any" min="0" id="opt-low" placeholder="Any"></label>
+<label>Maximum strike ($)<input type="number" step="any" min="0" id="opt-high" placeholder="Any"></label>
+<button id="opt-preview">Review options</button>
+</fieldset></form>
+<p id="opt-status" role="status"></p><p id="opt-error" class="problem" role="alert"></p>
+<div id="opt-review" class="coverage-panel" hidden><h3>Options preview</h3><p id="opt-estimate"></p>
+<details><summary>Selected contracts</summary><div class="scroll" id="opt-selection"></div></details>
+<button id="opt-download">Download and save options</button></div>
+<div class="actions"><button id="opt-pause" class="secondary" hidden>Pause</button>
+<button id="opt-resume" hidden>Resume options</button><button id="opt-cancel" class="secondary" hidden>Cancel options</button>
+<a id="opt-open" hidden>Open saved options</a></div>
+</div></section>
 <section id="activity" hidden>
 <h2 id="activity-title" tabindex="-1">Download progress</h2>
 <table id="activity-details" aria-label="Download progress details"><tbody id="active-request"></tbody><tbody id="download-status"></tbody></table>
@@ -231,6 +266,9 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <button id="library-search" type="submit" class="secondary">Search</button>
 <button id="library-clear" type="button" class="secondary">Clear</button>
 </form>
+<div id="opt-library" hidden><h3>Options · Daily</h3><div class="scroll">
+<table aria-label="Saved options"><thead><tr><th>Underlying</th><th>Sessions</th><th>Contracts</th><th>Bars / planned</th><th>Status</th><th>Last updated</th><th>Progress</th></tr></thead><tbody id="opt-saved"></tbody></table></div></div>
+<h3 id="stock-heading" hidden>Stocks &amp; ETFs · Daily</h3>
 <p id="library-order">Grouped by ticker · Newest acquisitions first</p>
 <p id="library-table-hint" class="table-hint" hidden></p>
 <div id="library-table" class="scroll" role="region" aria-label="Saved datasets" aria-describedby="library-table-hint" tabindex="0" hidden>
@@ -240,6 +278,16 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <table><thead><tr><th scope="col">Requested</th><th scope="col">Price basis</th><th scope="col" class="row-count">Rows</th><th scope="col">Coverage</th><th scope="col">Acquired</th></tr></thead><tbody></tbody></table></details>
 </template>
 <p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button></details>
+<p role="alert" id="opt-library-error" class="problem"></p>
+<div id="opt-explorer" hidden>
+<div class="line"><h3 id="opt-title" tabindex="-1"></h3><button class="secondary" id="opt-underlying">Find underlying history</button></div>
+<p id="opt-coverage"></p>
+<div class="controls"><label>Session<select id="opt-session"></select></label><label>Expiration<select id="opt-term"></select></label></div>
+<div class="scroll"><table id="opt-table" aria-label="Option chain"><thead><tr><th>Call close</th><th>Call volume</th><th>Strike</th><th>Put close</th><th>Put volume</th></tr></thead><tbody id="opt-strikes"></tbody></table></div>
+<p class="muted">Choose a call or put to inspect its history. A dash means no value is available.</p>
+<div id="opt-detail" class="coverage-panel" hidden><h3 id="opt-contract" tabindex="-1"></h3><p id="opt-terms"></p>
+<canvas id="opt-chart" width="880" height="200" role="img" aria-label="Daily closes in dollars. Exact values follow in the table."></canvas>
+<div class="scroll"><table aria-label="Contract history"><thead><tr><th>Session</th><th>Close</th><th>Volume</th><th>Coverage</th></tr></thead><tbody id="opt-history"></tbody></table></div></div></div>
 <p id="dataset-status" role="status"></p>
 <div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><div class="actions"><a id="dataset-export" class="button-link secondary">Export Parquet</a><a id="dataset-csv" class="button-link secondary">Export CSV</a>
 <button id="dataset-update">Update dataset</button>
@@ -352,4 +400,4 @@ document.querySelector('.skip-link').onclick = event => {
 };
 window.addEventListener('hashchange', () => routeWorkspace(true));
 routeWorkspace();
-</script><script src="/coverage.js"></script><script src="/connection.js"></script><script src="/library.js"></script></body></html>
+</script><script src="/coverage.js"></script><script src="/connection.js"></script><script src="/library.js"></script><script src="/options.js"></script></body></html>

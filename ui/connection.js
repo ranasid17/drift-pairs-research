@@ -23,6 +23,7 @@
     key.removeAttribute('aria-invalid');
     mask(false);
     $('builder').hidden = !online;
+    window.dispatchEvent(new CustomEvent('drift-connection', {detail: online}));
     $('auth').hidden = online;
     $('connection-panel').open = !online;
     $('disconnect').hidden = !online;
@@ -55,6 +56,8 @@
     if (!response.ok) throw {...result.error, status: response.status};
     return result;
   }
+
+  window.optionsApi = (path, body) => api('options/' + path, body);
 
   window.removeSavedDataset = async id => {
     const response = await fetch('/api/v1/datasets/' + id, {
@@ -180,6 +183,8 @@
   window.prepareUpdate = selected => {
     ++revision;
     clearReview();
+    $('asset-type').value = 'stock';
+    $('asset-type').dispatchEvent(new Event('change'));
     parentId = selected?.id;
     $('update-mode').hidden = !selected;
     ticker.disabled = $('from').disabled = $('download-basis').disabled = Boolean(selected);

@@ -172,20 +172,23 @@ class DispatchAdapter:
         return self.adapter.send(url, headers, **limits)
 
 
-def acquire(root, selection, *, online=False, credential=None, adapter=None):
+def acquire(root, selection, *, online=False, credential=None, adapter=None, share_dispatch=True):
     if online is not True:
         raise ProviderError(FailureCode.OFFLINE)
     now = datetime.now(timezone.utc)
     if (selection.session >= now.astimezone(NY).date()
             or not any(s["date"] == str(selection.session) for s in freeze(now)["sessions"])):
         raise ValueError("Expected a prior exchange session.")
-    transport = OptionTransport(selection, credential or resolve_credential(), online=True,
-                                adapter=DispatchAdapter(root, adapter or HTTPSAdapter()))
+    if not share_dispatch and adapter is None:
+        raise ValueError("Live requests require shared dispatch.")
+    dispatch = DispatchAdapter(root, adapter or HTTPSAdapter()) if share_dispatch else adapter
+    transport = OptionTransport(selection, credential or resolve_credential(), online=True, adapter=dispatch)
     private_root(root)
     store = Store(root)
     key = digest(canonical({"version": 1, "url": selection.url}))
     with store._lock("doctor", "invocation"):
-        transport._next_allowed = time.monotonic() + remaining_wait(read_dispatch(root))
+        if share_dispatch:
+            transport._next_allowed = time.monotonic() + remaining_wait(read_dispatch(root))
         snapshot = store.begin_snapshot(key, [selection.partition])
         try:
             _, chain = store.acquire_partition(snapshot, key, selection.partition, transport,

@@ -108,3 +108,34 @@ the two-for-one count, halved strike with cent rounding, premium multiplier of
 exercise style and reported shares. Ambiguous mappings and unsupported terms
 block adjustment readiness. XOM is independent. The audit covers selected
 listings and the documented event only. Full release validation is O12.
+
+## Web workspace roadmap and acceptance
+
+O08–O10 share one end-to-end path through New download and Saved data.
+
+1. **O08 · Review and download.** Connect to Massive, choose Options in
+   New download and select XOM or XLE. Enter a historical date range, one
+   or two exact expirations, contract type and optional strike bounds.
+   Review options retrieves the dated listings. Change the strike or side
+   filters to reuse those listings in the same session. Confirm the daily
+   request estimate, then pause, resume or cancel at a request boundary.
+   The browser advances the job one contract day per request. Closing the
+   page stops further steps. Reconnect and resume from Saved data.
+2. **O09 · Verify independent histories.** Open Saved data and search
+   by underlying. Each confirmed options request has its own progress,
+   observed bar count, pricing coverage and last update. Open a saved
+   result after disconnecting. Find underlying history searches the stock
+   catalog for the same symbol. This link alone establishes no price
+   alignment. Existing stock and ETF data retain their original IDs.
+3. **O10 · Inspect the chain.** Choose a session and expiration. Select
+   a call or put by strike to read contract terms, daily closes, volume
+   and missing observations. History is scoped to the selected contract
+   terms within the saved job. A split can lead to a different contract ID.
+
+For a synthetic browser check, run the fixture service described in
+[the UI guide](../ui/README.md) and connect with demo-connect. Choose XLE,
+December 2–3, 2025, expirations December 5 and 19 and both strike bounds
+at 90. Expect four contracts and eight contract days. The fixture omits
+the December 3 put bars. Verify the missing prices after reopening offline.
+The automated version uses Chrome and playwright-core with
+`node ui/tests/options.cjs` and the installed Drift interpreter in PYTHON.

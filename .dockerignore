@@ -51,6 +51,8 @@ docker/*
 !ui
 ui/*
 !ui/app.py
+!ui/options.py
+!ui/options.js
 !ui/connection.py
 !ui/download_store.py
 !ui/jobs.py
