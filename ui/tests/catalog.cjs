@@ -39,7 +39,7 @@ async function run() {
     await status('50 datasets shown.');
     const items = list.locator('tbody tr');
     assert.deepEqual(await page.locator('#library-table thead').first().locator('th').allTextContents(),
-      ['Requested','Rows','Coverage','Acquired']);
+      ['Requested','Price basis','Rows','Coverage','Acquired']);
     const catalog = page.locator('#library-table');
     const browse = page.locator('#library-catalog > summary');
     await browse.press('Enter');

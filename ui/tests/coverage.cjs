@@ -109,7 +109,9 @@ async function run() {
     await page.click('#library-search');
     assert.equal((await filtered).status(), 200);
     await page.getByRole('link', {name: 'New download', exact: true}).click();
+    await page.selectOption('#download-basis', 'split');
     await download('2026-01-04', '2026-12-18');
+    assert.equal(await page.innerText('#result-basis'), 'Split-adjusted');
     const secondResult = await result.getAttribute('href');
     const secondExport = await page.locator('#export-result').getAttribute('href');
     assert.notEqual(secondResult, firstResult);
@@ -121,10 +123,14 @@ async function run() {
     }
     await verifyExport(firstExport);
     await verifyExport(secondExport);
+    const adjustedExport = await page.request.get(url + secondExport);
+    assert.match(adjustedExport.headers()['content-disposition'], /-split-adjusted\.parquet/);
     await result.click();
     await page.locator('#dataset-page').getByText('241 saved rows').waitFor();
+    assert.equal(await page.innerText('#dataset-basis'), 'Split-adjusted');
     assert.equal(await page.locator('#dataset-export').getAttribute('href'), secondExport);
     await page.getByRole('link', {name: 'New download', exact: true}).click();
+    await page.selectOption('#download-basis', 'raw');
     await download('2024-01-04', '2026-12-18');
     assert.equal(await result.getAttribute('href'), firstResult);
     const completedCoverage = await panel.innerText();

@@ -175,7 +175,8 @@
     const current = ++revision;
     clearReview();
     const data = {ticker: ticker.value};
-    if (preview) Object.assign(data, {start: $('from').value, end: $('to').value});
+    if (preview) Object.assign(data, {start: $('from').value, end: $('to').value,
+      adjusted: $('download-basis').value === 'split'});
     $('resolve').disabled = $('preview').disabled = true;
     $('instrument').textContent = 'Checking request…';
     armExpiry();
@@ -189,6 +190,7 @@
         submissionKey = crypto.randomUUID();
         $('preview-ticker').textContent = result.ticker;
         renderDateRange($('period'), result.start, result.end);
+        $('preview-format').textContent = 'Vendor daily bars · ' + priceBasisLabel(result.adjusted) + ' · Parquet';
         $('destination').textContent = result.destination;
         $('review').hidden = false;
         $('review').focus();
@@ -242,7 +244,7 @@
 
   function describe({request}) {
     return request ? request.ticker + ' · ' + request.start + ' through ' + request.end +
-      ' · Daily · Unadjusted' : 'Original request unavailable';
+      ' · Daily · ' + priceBasisLabel(request.adjusted) : 'Original request unavailable';
   }
 
   function progress({completed_pages: pages, observed_rows: rows}) {
@@ -393,6 +395,7 @@
         activity('Download saved', '', '', false,
           result.ticker + ' · ' + result.row_count + (result.row_count === 1 ? ' saved row.' : ' saved rows.'));
         $('download-ticker').textContent = result.ticker;
+        $('result-basis').textContent = priceBasisLabel(result.adjusted);
         renderDateRange($('download-requested'), result.start, result.end);
         renderDateRange($('download-observed'), result.observed_start, result.observed_end);
         $('download-rows').textContent = result.row_count.toLocaleString();

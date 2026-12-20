@@ -68,6 +68,30 @@ class ProviderTests(unittest.TestCase):
     def request(self, ticker='AAPL'):
         return module.DailyRequest(ticker, date(2025, 1, 2), date(2025, 1, 3))
 
+    def test_adjusted_pagination_and_response_basis(self):
+        with self.assertRaises(module.AdapterError):
+            module.DailyRequest('AAPL', date(2025, 1, 2), date(2025, 1, 3), 'false')
+        request = module.DailyRequest('AAPL', date(2025, 1, 2), date(2025, 1, 3), True)
+        cursor = HOST + '/v2/aggs/ticker/AAPL/range/1/day/2025-01-02/2025-01-03?cursor=next'
+        first = aggregates(adjusted=True, next_url=cursor)
+        second = aggregates(adjusted=True)
+        client, adapter = self.client([reference(), first, second])
+        result = client.fetch(request)
+        self.assertEqual(len(result.pages.pages), 2)
+        self.assertTrue(all('adjusted=true' in url for url in adapter.urls[1:]))
+        client, adapter = self.client([second])
+        resumed = client.fetch(request, instrument=result.instrument, resume_pages=result.pages.pages[:1])
+        self.assertIn('adjusted=true', adapter.urls[0])
+        self.assertEqual(len(resumed.pages.pages), 2)
+        for invalid, code in [
+            (aggregates(), FailureCode.RESPONSE),
+            (aggregates(adjusted=True, next_url=cursor + '&adjusted=false'), FailureCode.URL),
+        ]:
+            client, _ = self.client([reference(), invalid])
+            with self.assertRaises(ProviderError) as caught:
+                client.fetch(request)
+            self.assertEqual(caught.exception.code, code)
+
     def test_normalized_and_punctuated_tickers_and_page_callback(self):
         for ticker in ('AAPL', 'XOM', 'BRK.B', 'BRK-B'):
             with self.subTest(ticker=ticker):

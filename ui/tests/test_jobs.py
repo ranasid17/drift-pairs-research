@@ -148,7 +148,8 @@ class JobTests(unittest.TestCase):
         self.assertEqual(worker.status(job)['completed_pages'], 1)
         self.assertEqual(worker.pending(), [{
             'job_id': job, 'state': 'interrupted', 'completed_pages': 1, 'observed_rows': 1,
-            'publishing': False, 'request': {'ticker': 'AAPL', 'start': '2025-01-02', 'end': '2025-01-06'}
+            'publishing': False, 'request': {'ticker': 'AAPL', 'start': '2025-01-02',
+                                              'end': '2025-01-06', 'adjusted': False}
         }])
         self.assertEqual(adapter.urls, [])
         with self.assertRaisesRegex(JobError, 'CREDENTIAL_REQUIRED'):

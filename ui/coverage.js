@@ -108,3 +108,7 @@ function renderCoverage(container, request, coverage, runs) {
     element('td', range.count, row);
   }
 }
+
+function priceBasisLabel(adjusted) {
+  return adjusted ? 'Split-adjusted' : 'Unadjusted (raw)';
+}

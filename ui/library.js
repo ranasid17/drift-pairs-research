@@ -43,7 +43,7 @@
     const row = document.createElement('tr');
     if (item.unavailable) {
       const status = row.insertCell();
-      status.colSpan = 4;
+      status.colSpan = 5;
       status.textContent = 'Unavailable dataset';
       return row;
     }
@@ -59,6 +59,7 @@
       else location.hash = hash;
     };
     row.insertCell().append(openButton);
+    row.insertCell().textContent = priceBasisLabel(item.adjusted);
     const rows = row.insertCell();
     rows.className = 'row-count';
     rows.textContent = item.row_count;
@@ -314,7 +315,7 @@
   resizeTable.observe(table);
   resizeTable.observe(table.querySelector('table'));
 
-  function showBars(rows, missingSessions) {
+  function showBars(rows, missingSessions, adjusted) {
     bars = rows;
     missing = [...missingSessions].sort();
     index = sortColumn = 0;
@@ -329,7 +330,7 @@
     values.textContent = '';
     renderTable();
     draw();
-    $('dataset-chart-label').textContent = hasPrices ? 'Daily close · USD · Breaks mark missing sessions' :
+    $('dataset-chart-label').textContent = hasPrices ? 'Daily close · USD · ' + priceBasisLabel(adjusted) + ' · Breaks mark missing sessions' :
       'No close prices to chart.';
     $('dataset-page').textContent = rows.length ? rows.length + (rows.length === 1 ? ' saved row' : ' saved rows') : 'No bars were returned.';
   }
@@ -343,7 +344,8 @@
       const [selected, result] = await Promise.all([get('/' + id), get('/' + id + '/bars?view=full')]);
       if (current !== selection) return;
       $('dataset-view').hidden = false;
-      $('dataset-title').textContent = selected.ticker + ' · Vendor daily bars · Unadjusted';
+      $('dataset-title').textContent = selected.ticker + ' · Vendor daily bars · ' + priceBasisLabel(selected.adjusted);
+      $('dataset-basis').textContent = priceBasisLabel(selected.adjusted);
       renderDateRange($('dataset-requested'), selected.start, selected.end);
       renderDateRange($('dataset-observed'), selected.observed_start, selected.observed_end);
       showAcquisition($('dataset-acquired'), selected.acquired_at);
@@ -355,7 +357,7 @@
         path: 'downloads/v1/datasets/' + id + '/bars.parquet',
       });
       $('dataset-export').href = '/api/v1/datasets/' + id + '/parquet';
-      showBars(result.items, selected.coverage.missing_sessions);
+      showBars(result.items, selected.coverage.missing_sessions, selected.adjusted);
       $('dataset-status').textContent = '';
       if (document.activeElement === focus || document.activeElement === document.body) {
         $('dataset-title').focus();

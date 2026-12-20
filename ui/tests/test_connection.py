@@ -153,7 +153,8 @@ class ConnectionTests(unittest.TestCase):
         for data in [b'{', b'[]', b'{"api_key":"a","api_key":"b"}', b'x'*2049, {'extra': True}]:
             self.assertEqual(self.call('session/connect', data)[0], 400)
         self.connect()
-        self.assertEqual(self.preview(adjusted=True)[0], 400)
+        self.assertEqual(self.preview(adjusted='true')[0], 422)
+        self.assertIs(self.preview(adjusted=True)[1]['adjusted'], True)
 
     def test_production_policy_canary_and_shared_ledger(self):
         self.app.fixture = False

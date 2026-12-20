@@ -1,6 +1,6 @@
 # Drift local data downloads
 
-Download daily, unadjusted OHLCV bars for one supported US stock or ETF
+Download daily raw or split-adjusted OHLCV bars for one supported US stock or ETF
 with a personal Massive key. Inspect coverage, chart closing prices and
 export Parquet. Reopen saved data locally without reconnecting.
 
