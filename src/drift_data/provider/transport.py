@@ -84,6 +84,9 @@ def _integer(value):
     return isinstance(value, RawNumber) and re.fullmatch(r"\d{1,20}", value) is not None
 
 class Transport:
+    paths = PATH
+    query_keys = QUERY
+
     def __init__(self, credential, *, online=False, policy=None, adapter=None,
                  clock=time.monotonic, sleep=time.sleep, wall_clock=lambda: datetime.now(timezone.utc),
                  jitter=lambda: random.uniform(0, 1), rate_sleep=None):
@@ -107,7 +110,7 @@ class Transport:
             if not isinstance(raw, str) or len(raw) > 8192 or any(ord(c) < 33 or ord(c) > 126 for c in raw):
                 raise ValueError()
             parts = urlsplit(raw)
-            if parts.scheme != "https" or parts.hostname not in self.policy.allowed_hosts or parts.port not in (None, 443) or parts.username is not None or parts.password is not None or parts.fragment or not PATH.fullmatch(parts.path):
+            if parts.scheme != "https" or parts.hostname not in self.policy.allowed_hosts or parts.port not in (None, 443) or parts.username is not None or parts.password is not None or parts.fragment or not self.paths.fullmatch(parts.path):
                 raise ValueError()
             if original_path is not None and parts.path != original_path:
                 raise ValueError()
@@ -117,7 +120,7 @@ class Transport:
                 if key.lower() in SENSITIVE:
                     continue
                 base, _, modifier = key.partition(".")
-                valid_key = key in QUERY or base in {"ex_dividend_date", "execution_date"} and modifier in {"gte", "lte", "gt", "lt", "eq"}
+                valid_key = key in self.query_keys or base in {"ex_dividend_date", "execution_date"} and modifier in {"gte", "lte", "gt", "lt", "eq"}
                 if key in clean or not valid_key or any(ord(c) < 32 for c in value) or self._credential._value in key or self._credential._value in value:
                     raise ValueError()
                 clean[key] = value
@@ -212,7 +215,7 @@ class Transport:
             delay = server_wait if server_wait is not None else min(60, 2**(attempt-1)+jitter)
             self._wait(delay,deadline,pages,attempt,rate_limited=not failed and response.status == 429)
 
-    def _envelope(self, payload, path, symbol, *, adjusted=False):
+    def _envelope(self, payload, path, symbol, *, adjusted=False, option_contracts=False):
         if not isinstance(payload,dict):
             raise ProviderError(FailureCode.RESPONSE)
         status=payload.get("status")
@@ -244,6 +247,8 @@ class Transport:
         for name in ("resultsCount","count"):
             if name in payload and (not _integer(payload[name]) or int(payload[name]) != len(results)):
                 raise ProviderError(FailureCode.RESPONSE)
+        if option_contracts:
+            return results, None, "option-contracts-v3"
         for row in results:
             if "ticker" in row and row["ticker"] != symbol:
                 raise ProviderError(FailureCode.RESPONSE)
