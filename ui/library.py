@@ -2,11 +2,15 @@
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+import csv
+import io
 import json
 import re
 import sqlite3
 
 import pyarrow.parquet as pq
+
+from drift_data.storage.store import digest
 
 from .download_store import DownloadError, read_catalog_manifest, read_download
 
@@ -40,9 +44,11 @@ def acquisition_time(manifest):
     return max(times, default=UNDATED)
 
 
-def catalog(root, cursor=None, ticker=None):
+def catalog(root, cursor=None, ticker=None, basis=None, coverage=None):
     base = Path(root) / 'downloads' / 'v1'
     db_path = base / 'catalog.sqlite3'
+    if basis not in (None, 'raw', 'split-adjusted') or coverage not in (None, 'empty', 'partial', 'complete'):
+        raise ValueError('Invalid library filter.')
     if cursor is not None:
         identifier(cursor)
     if ticker and not re.fullmatch(r'[A-Z0-9.\-]{1,16}', ticker):
@@ -61,14 +67,24 @@ def catalog(root, cursor=None, ticker=None):
                     symbol = manifest['ticker']
                     if not isinstance(symbol, str):
                         raise ValueError('Invalid catalog ticker.')
+                    if ticker and ticker not in symbol:
+                        continue
                     acquired = acquisition_time(manifest)
-                except (DownloadError, KeyError, TypeError, ValueError, OverflowError):
+                    if basis and manifest['adjusted'] != (basis == 'split-adjusted'):
+                        continue
+                    if coverage:
+                        target = base / 'datasets' / dataset_id / 'coverage.json'
+                        if target.is_symlink():
+                            continue
+                        payload = target.read_bytes()
+                        if digest(payload) != manifest['coverage_hash'] or json.loads(payload)['outcome'] != coverage:
+                            continue
+                except (OSError, DownloadError, KeyError, TypeError, ValueError, OverflowError):
                     # Unknown metadata is only shown in the unfiltered catalog.
-                    if not ticker:
+                    if not (ticker or basis or coverage):
                         entries.append((UNDATED, dataset_id, None))
                     continue
-                if not ticker or ticker in symbol:
-                    entries.append((acquired, dataset_id, symbol))
+                entries.append((acquired, dataset_id, symbol))
     except (sqlite3.Error, OSError):
         raise DownloadError('Catalog unavailable.') from None
 
@@ -123,7 +139,11 @@ def dataset(root, dataset_id):
 def bars(root, dataset_id, offset=0, *, full=False):
     if type(offset) is not int or offset < 0:
         raise ValueError('Invalid offset.')
-    info = dataset(root, dataset_id)
+    return _read_bars(root, dataset(root, dataset_id), offset, full)
+
+
+def _read_bars(root, info, offset, full):
+    dataset_id = info['id']
     if full and info['row_count'] > FULL_VIEW_LIMIT:
         raise DownloadError('Saved dataset exceeds the full view limit.')
     limit = FULL_VIEW_LIMIT + 1 if full else PAGE_SIZE
@@ -147,3 +167,27 @@ def bars(root, dataset_id, offset=0, *, full=False):
             row[key] = str(row[key]) if row[key] is not None else None
     next_offset = offset + len(rows)
     return {'items': rows, 'next_offset': next_offset if next_offset < info['row_count'] else None}
+
+
+def remove(root, dataset_id):
+    """Unpublish atomically. Immutable files and attempt evidence stay private."""
+    dataset(root, dataset_id)
+    path = Path(root) / 'downloads/v1/catalog.sqlite3'
+    try:
+        with closing(sqlite3.connect(path.as_uri() + '?mode=rw', uri=True)) as db, db:
+            if db.execute('DELETE FROM datasets WHERE id=?', (dataset_id,)).rowcount != 1:
+                raise DatasetNotFound()
+    except sqlite3.Error:
+        raise DownloadError('Catalog unavailable.') from None
+
+
+def csv_export(root, info):
+    rows = _read_bars(root, info, 0, True)['items']
+    basis = 'split-adjusted' if info['adjusted'] else 'raw'
+    stream = io.StringIO(newline='')
+    writer = csv.writer(stream)
+    columns = ('session_date', 'open', 'high', 'low', 'close', 'volume')
+    writer.writerow((*columns, 'ticker', 'price_basis', 'dataset_id'))
+    for row in rows:
+        writer.writerow((*(row[key] for key in columns), info['ticker'], basis, info['id']))
+    return stream.getvalue().encode('utf-8-sig')

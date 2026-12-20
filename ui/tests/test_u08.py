@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pyarrow.parquet as pq
 from drift_data.provider.http import Response
 from drift_data.provider.transport import Policy
+from ui import library
 from ui.connection import FixtureAdapter
 from ui.jobs import JobWorker
 from test_connection import ConnectionTests
@@ -84,6 +85,28 @@ class DownloadFlowTests(ConnectionTests):
             self.assertEqual(len(dataset_ids), 2)
             self.assertEqual({item['id'] for item in catalog['items']}, dataset_ids)
             self.assertEqual({item['adjusted'] for item in catalog['items']}, {False, True})
+            adjusted_id = result['dataset_id']
+            filtered = library.catalog(self.root, ticker='NV', basis='split-adjusted')['items']
+            self.assertEqual([item['id'] for item in filtered], [adjusted_id])
+            csv = library.csv_export(self.root, filtered[0]).decode('utf-8-sig')
+            self.assertIn(',NVDA,split-adjusted,' + adjusted_id, csv)
+            self.bootstrap()
+            path = 'datasets/' + adjusted_id
+            delete = dict(REQUEST_METHOD='DELETE', HTTP_X_CONFIRM_DATASET=adjusted_id)
+            self.assertEqual(self.call(path, **delete, HTTP_X_CSRF_TOKEN='')[0], 403)
+            self.assertEqual(self.call(path, **delete, HTTP_ORIGIN='http://other')[0], 403)
+            self.assertEqual(self.call(path, REQUEST_METHOD='DELETE')[0], 400)
+            self.assertEqual(self.call(path, **delete)[0], 200)
+            self.assertEqual(self.call(path, **delete)[0], 404)
+            self.assertTrue(self.call('jobs/' + job['job_id'])[1]['removed'])
+            self.app.close()
+            self.start()
+            for suffix in ('', '/bars', '/csv', '/parquet'):
+                self.assertEqual(self.call(path + suffix)[0], 404)
+            remaining = self.call('datasets')[1]['items']
+            self.assertEqual([item['id'] for item in remaining], list(dataset_ids - {adjusted_id}))
+            self.assertFalse(remaining[0]['adjusted'])
+            self.assertTrue(Path(result['result']['location']).is_file())
 
     def test_fixture_download_and_verified_parquet(self):
         self.app.close()
