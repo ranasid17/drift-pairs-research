@@ -91,7 +91,10 @@ label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
 .library-coverage.partial{color:var(--warning)}
 .date-range time{white-space:nowrap}
 #library-order,.table-hint{color:var(--muted);font-size:.875rem}
-@media(max-width:740px){#library-controls{flex-wrap:nowrap}}
+#library-controls select{width:100%}
+#chart-controls{margin-top:1rem;align-items:end}
+#dataset-delete{color:var(--error)}
+#chart-error{color:var(--error)}
 #dataset-view{margin-top:1.2rem;border-top:1px solid var(--border);padding-top:1rem}
 #dataset-summary,#request-preview-table,#download-summary,.lineage-table{margin:.75rem 0 1rem;font-size:.9rem;table-layout:fixed}
 :is(#dataset-summary,#request-preview-table,#download-summary,.lineage-table) th{width:9rem;color:var(--muted)}
@@ -115,7 +118,7 @@ td,th{white-space:nowrap;text-align:left;border-bottom:1px solid var(--border);p
 #dataset-table-hint{font-size:.875rem}
 #dataset-table tr.selected td{background:var(--tint)}
 svg{width:100%;height:190px;background:var(--raised);display:block;border-radius:5px}
-#dataset-chart{height:230px;touch-action:pan-y}
+#dataset-chart{height:310px;touch-action:pan-y}
 #dataset-inspect{display:flex;align-items:center;gap:.75rem;margin:.4rem 0}
 #dataset-session{flex:1;min-width:0;padding:0;min-height:32px;accent-color:var(--accent)}
 .session-readout{margin:.6rem 0}
@@ -211,7 +214,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <tr><th scope="row">Rows saved</th><td id="download-rows"></td></tr>
 <tr><th scope="row">Price basis</th><td id="result-basis"></td></tr>
 </tbody></table>
-<div class="actions" id="download-result" hidden><a id="open-result" class="button-link" href="#saved">Open saved result</a><a id="export-result" class="button-link secondary">Export Parquet</a></div>
+<div class="actions" id="download-result" hidden><a id="open-result" class="button-link" href="#saved">Open saved result</a><a id="export-result" class="button-link secondary">Export Parquet</a><a id="result-csv" class="button-link secondary">Export CSV</a></div>
 <div id="download-coverage" class="coverage-panel" hidden></div>
 <details id="download-lineage-box" hidden><summary>Data lineage</summary><table class="lineage-table" aria-label="Download data lineage"><tbody id="download-lineage"></tbody></table></details>
 <button id="cancel" class="secondary" hidden>Cancel download</button>
@@ -221,6 +224,8 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <details id="library-catalog" open><summary>Browse saved datasets</summary>
 <form id="library-controls" role="search" aria-label="Saved data">
 <label>Filter by ticker <input id="library-filter" maxlength="16" autocomplete="off" spellcheck="false"></label>
+<label>Price basis<select id="library-basis"><option value="">All prices</option><option value="raw">Raw</option><option value="split-adjusted">Split-adjusted</option></select></label>
+<label>Coverage<select id="library-coverage"><option value="">All coverage</option><option value="complete">Complete</option><option value="partial">Partial</option><option value="empty">Empty</option></select></label>
 <button id="library-search" type="submit" class="secondary">Search</button>
 <button id="library-clear" type="button" class="secondary">Clear</button>
 </form>
@@ -234,7 +239,8 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 </template>
 <p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button></details>
 <p id="dataset-status" role="status"></p>
-<div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><a id="dataset-export" class="button-link secondary">Export Parquet</a></div>
+<div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><div class="actions"><a id="dataset-export" class="button-link secondary">Export Parquet</a><a id="dataset-csv" class="button-link secondary">Export CSV</a>
+<button id="dataset-delete" class="secondary">Delete from Saved data</button></div></div>
 <table id="dataset-summary" aria-label="Dataset dates"><tbody>
 <tr><th scope="row">Requested</th><td id="dataset-requested" class="date-range"></td></tr>
 <tr><th scope="row">Observed</th><td id="dataset-observed" class="date-range"></td></tr>
@@ -242,8 +248,18 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <tr><th scope="row">Price basis</th><td id="dataset-basis"></td></tr>
 </tbody></table>
 <details id="dataset-coverage-box"><summary id="dataset-coverage-label">Coverage</summary><div id="dataset-coverage" class="coverage-panel"></div></details>
-<p id="dataset-chart-label" class="muted"></p><svg id="dataset-chart" role="img" aria-label="Daily close prices in US dollars" aria-describedby="dataset-chart-label dataset-inspect-help"></svg>
-<p id="dataset-inspect-help" class="muted" hidden>Use the slider or the arrow keys to inspect a session. The table lists each saved bar.</p>
+<form id="chart-controls" class="controls" aria-label="Chart view" hidden>
+<label>Chart<select id="chart-type"><option value="line">Close line</option><option value="candles">Candlesticks</option></select></label>
+<label>Chart from<input type="date" id="chart-start" required></label>
+<label>Chart through<input type="date" id="chart-end" required></label>
+<button class="secondary">Apply dates</button>
+<div class="actions"><button type="button" class="secondary" id="zoom-in">Zoom in</button>
+<button type="button" class="secondary" id="zoom-out">Zoom out</button>
+<button type="button" class="secondary" id="chart-reset">Reset range</button></div>
+</form>
+<div id="chart-error" role="alert"></div>
+<p id="dataset-chart-label" role="status" class="muted"></p><svg id="dataset-chart" role="img" aria-label="Daily close prices in US dollars" aria-describedby="dataset-chart-label dataset-inspect-help"></svg>
+<p id="dataset-inspect-help" class="muted" hidden>Use the slider or the arrow keys to inspect a session. The table and exports include all saved bars.</p>
 <label id="dataset-inspect">Inspect session<input id="dataset-session" aria-describedby="dataset-inspect-help dataset-values" type="range" min="0" max="0" value="0"></label>
 <p id="dataset-values" class="sr-only"></p>
 <div id="dataset-readout" class="scroll session-readout" role="region" aria-label="Selected session" tabindex="0" hidden><table><caption>Selected session</caption><thead><tr><th scope="col">Date</th><th scope="col">Open</th><th scope="col">High</th><th scope="col">Low</th><th scope="col">Close</th><th scope="col">Volume</th></tr></thead><tbody><tr id="dataset-readout-row"></tr></tbody></table></div>

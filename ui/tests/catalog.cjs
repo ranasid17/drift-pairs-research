@@ -150,6 +150,27 @@ async function run() {
     await search('ZZZZ');
     await status('No saved datasets match “ZZZZ”.');
     assert.equal(await items.count(), 0);
+    await page.selectOption('#library-coverage', 'partial');
+    await page.selectOption('#library-basis', 'split-adjusted');
+    await search('BRK.B');
+    await status('No saved datasets match these filters.');
+    await page.selectOption('#library-basis', 'raw');
+    await search('BRK.B');
+    await status('2 datasets shown.');
+    const original = page.url();
+    page.once('dialog', dialog => {
+      assert.match(dialog.message(), /BRK.B.*Unadjusted.*2025-01-02/);
+      return dialog.dismiss();
+    });
+    await page.click('#dataset-delete');
+    assert.equal(page.url(), original);
+    page.once('dialog', dialog => dialog.accept());
+    await page.click('#dataset-delete');
+    await status('1 dataset shown.');
+    assert.equal(await page.locator('#dataset-view').isVisible(), false);
+    await page.reload();
+    await search('BRK.B');
+    await status('1 dataset shown.');
     assert.deepEqual(errors, []);
     console.log('PASS: grouped 57 datasets across pages, verified collapse and scrolling, suppressed stale replies, reopened without a key.');
   } finally {

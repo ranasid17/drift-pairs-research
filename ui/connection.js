@@ -56,6 +56,17 @@
     return result;
   }
 
+  window.removeSavedDataset = async id => {
+    const response = await fetch('/api/v1/datasets/' + id, {
+      method: 'DELETE',
+      headers: {'X-CSRF-Token': session.csrf_token, 'X-Confirm-Dataset': id},
+    });
+    if (!response.ok) throw new Error('Removal failed.');
+    if (!$('download-result').hidden && $('open-result').hash === '#saved/' + id) {
+      activity('Removed from Saved data', 'Local download files were retained.');
+    }
+  };
+
   async function checkSession() {
     const current = revision;
     try {
@@ -389,7 +400,9 @@
         return;
       }
       cancelUnconfirmed = false;
-      if (status.state === 'completed') {
+      if (status.state === 'completed' && status.removed) {
+        activity('Removed from Saved data', 'Local download files were retained.');
+      } else if (status.state === 'completed') {
         const result = status.result, coverage = status.coverage;
         activity('Download saved', '', '', false,
           result.ticker + ' · ' + result.row_count + (result.row_count === 1 ? ' saved row.' : ' saved rows.'));
@@ -403,6 +416,7 @@
         $('download-coverage').hidden = false;
         $('open-result').href = '#saved/' + status.dataset_id;
         $('export-result').href = '/api/v1/datasets/' + status.dataset_id + '/parquet';
+        $('result-csv').href = '/api/v1/datasets/' + status.dataset_id + '/csv';
         $('download-result').hidden = false;
         renderLineage($('download-lineage'), {
           pages: result.page_fingerprints.length, path: result.location,

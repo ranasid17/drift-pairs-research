@@ -1,5 +1,5 @@
 (() => {
-  let cursor = null, filter = '', catalogRequest = 0, selection = 0;
+  let cursor = null, filter = '', basis = '', coverage = '', catalogRequest = 0, selection = 0;
   const $ = id => document.getElementById(id);
   const savedTime = new Intl.DateTimeFormat(undefined, {
     year: 'numeric', month: 'short', day: 'numeric',
@@ -109,6 +109,8 @@
     status.classList.remove('problem');
     const query = new URLSearchParams();
     if (cursor) query.set('cursor', cursor);
+    if (basis) query.set('basis', basis);
+    if (coverage) query.set('coverage', coverage);
     if (filter) query.set('ticker', filter);
     try {
       const page = await get('?' + query);
@@ -120,6 +122,7 @@
       const count = catalogCount;
       catalog.hidden = !count;
       status.textContent = count ? count + (count === 1 ? ' dataset shown.' : ' datasets shown.') :
+        basis || coverage ? 'No saved datasets match these filters.' :
         filter ? 'No saved datasets match “' + filter + '”.' : 'No saved downloads yet.';
     } catch {
       if (request !== catalogRequest) return;
@@ -161,16 +164,62 @@
     return node;
   }
 
+  const style = $('chart-type'), from = $('chart-start'), through = $('chart-end');
+  let historyRows = [], first = 0, priceBasis = '';
+
+  function setRange(start, count) {
+    const selected = bars[index];
+    first = Math.max(0, Math.min(start, historyRows.length - count));
+    bars = historyRows.slice(first, first + count);
+    index = Math.max(0, bars.indexOf(selected));
+    from.value = bars[0].session_date;
+    through.value = bars.at(-1).session_date;
+    $('chart-error').textContent = '';
+    $('zoom-in').disabled = count <= 1;
+    $('zoom-out').disabled = count === historyRows.length;
+    slider.max = count - 1;
+    slider.disabled = count < 2;
+    inspect(index, true);
+    draw();
+  }
+
+  function zoom(factor) {
+    const count = Math.min(historyRows.length, Math.ceil(bars.length * factor));
+    // Keep the inspected bar at the same relative position while zooming.
+    const fraction = bars.length === 1 ? .5 : index / (bars.length - 1);
+    setRange(first + index - Math.round(fraction * (count - 1)), count);
+  }
+  $('zoom-in').onclick = () => zoom(.5);
+  $('zoom-out').onclick = () => zoom(2);
+  $('chart-reset').onclick = () => setRange(0, historyRows.length);
+  $('chart-controls').onsubmit = event => {
+    event.preventDefault();
+    const start = historyRows.findIndex(row => row.session_date >= from.value);
+    const end = historyRows.findLastIndex(row => row.session_date <= through.value);
+    if (start < 0 || end < start) {
+      $('chart-error').textContent = 'Choose an ordered date range containing at least one saved session.';
+      return;
+    }
+    setRange(start, end - start + 1);
+  };
+  style.onchange = draw;
+
   function draw() {
     chart.replaceChildren();
     geometry = null;
-    const close = bars.filter(row => row.close != null).map(row => Number(row.close));
+    const candles = style.value === 'candles';
+    const prices = bars.flatMap(row => candles ? [row.low, row.high] : [row.close])
+      .filter(value => value != null).map(Number);
     const width = chart.clientWidth;
-    if (!close.length || width < 160) return;
-    const minimum = Math.min(...close), maximum = Math.max(...close);
+    if (!prices.length || width < 160) return;
+    const title = (candles ? 'Daily candles (hollow up, filled down)' : 'Daily close') +
+      ' · USD · ' + priceBasis + ' · Volume below · Breaks mark missing sessions';
+    chart.setAttribute('aria-label', title);
+    $('dataset-chart-label').textContent = title + ' · ' + bars[0].session_date + ' to ' + bars.at(-1).session_date;
+    const minimum = Math.min(...prices), maximum = Math.max(...prices);
     const padding = maximum === minimum ? Math.max(Math.abs(maximum) * .015, .01) : 0;
     const low = minimum - padding, high = maximum + padding;
-    const height = 230, top = 16, bottom = 201;
+    const height = 310, top = 16, bottom = 201;
     const left = Math.max(62, usd.format(high).length * 8 + 12), right = width - 16;
     const dates = bars.map(row => Date.parse(row.session_date));
     const range = dates.at(-1) - dates[0];
@@ -191,6 +240,14 @@
       shape('text', {x:left + fraction * (right - left), y:220, 'text-anchor':anchor,
         fill:'var(--muted)', 'font-size':11}, date);
     }
+    const barWidth = Math.max(1, Math.min(14, (right - left) * .75 / (range / 86400000 + 1)));
+    const peak = Math.max(...bars.map(row => Number(row.volume)));
+    const baseline = 296;
+    const axis = {x:left - 8, 'text-anchor':'end', fill:'var(--muted)', 'font-size':11};
+    shape('text', {...axis, y:246}, 'Volume');
+    shape('text', {...axis, y:261}, new Intl.NumberFormat('en-US', {notation:'compact'}).format(peak));
+    shape('text', {...axis, y:baseline}, '0');
+    shape('line', {x1:left, x2:right, y1:baseline, y2:baseline, stroke:'var(--border)'});
     let points = [], gap = 0;
     function flush() {
       if (points.length > 1) shape('polyline', {points:points.join(' '), fill:'none',
@@ -202,13 +259,28 @@
         if (i && missing[gap] > bars[i - 1].session_date) flush();
         gap++;
       }
+      const body = {x:x(i) - barWidth / 2, width:barWidth};
+      if (peak && Number(row.volume) > 0) {
+        const height = Math.max(1, Number(row.volume) / peak * 60);
+        shape('rect', {...body, class:'volume', y:baseline - height, height, fill:'var(--chart-line)', opacity:.7});
+      }
       if (row.close == null) return flush();
+      if (candles) {
+        if ([row.open, row.low, row.high].some(value => value == null)) return;
+        const up = Number(row.close) >= Number(row.open);
+        const stroke = up ? 'var(--chart-line)' : 'var(--error)';
+        shape('line', {x1:x(i), x2:x(i), y1:y(row.high), y2:y(row.low), stroke});
+        shape('rect', {...body, class:'candle', y:Math.min(y(row.open), y(row.close)),
+          height:Math.max(1, Math.abs(y(row.open) - y(row.close))), stroke,
+          fill:up ? 'var(--raised)' : stroke});
+        return;
+      }
       points.push(x(i) + ',' + y(row.close));
       shape('circle', {cx:x(i), cy:y(row.close), r:bars.length > 100 ? 1.35 : 3, fill:'var(--chart-line)'});
     });
     flush();
     const guide = {stroke:'var(--chart-cursor)', 'stroke-dasharray':'4 3', 'pointer-events':'none'};
-    geometry = {x, y, vertical:shape('line', {...guide, y1:top, y2:bottom}),
+    geometry = {x, y, vertical:shape('line', {...guide, y1:top, y2:baseline}),
       horizontal:shape('line', {...guide, x1:left, x2:right})};
     inspect(index);
   }
@@ -249,7 +321,7 @@
 
   function renderTable() {
     const key = columns[sortColumn];
-    const rows = [...bars].sort((a, b) => {
+    const rows = [...historyRows].sort((a, b) => {
       if (a[key] == null) return b[key] == null ? 0 : 1;
       if (b[key] == null) return -1;
       return direction * (sortColumn === 0 ? a[key].localeCompare(b[key]) : Number(a[key]) - Number(b[key]));
@@ -316,7 +388,11 @@
   resizeTable.observe(table.querySelector('table'));
 
   function showBars(rows, missingSessions, adjusted) {
-    bars = rows;
+    historyRows = bars = rows;
+    geometry = null;
+    priceBasis = priceBasisLabel(adjusted);
+    style.value = 'line';
+    $('chart-error').textContent = '';
     missing = [...missingSessions].sort();
     index = sortColumn = 0;
     direction = 1;
@@ -325,14 +401,40 @@
     $('dataset-inspect').hidden = !rows.length;
     $('dataset-readout').hidden = !rows.length;
     $('dataset-inspect-help').hidden = !rows.length;
-    slider.max = Math.max(0, rows.length - 1);
-    slider.disabled = rows.length < 2;
+    $('chart-controls').hidden = !hasPrices;
     values.textContent = '';
     renderTable();
-    draw();
-    $('dataset-chart-label').textContent = hasPrices ? 'Daily close · USD · ' + priceBasisLabel(adjusted) + ' · Breaks mark missing sessions' :
-      'No close prices to chart.';
+    if (hasPrices) {
+      from.min = through.min = rows[0].session_date;
+      from.max = through.max = rows.at(-1).session_date;
+      setRange(0, rows.length);
+    } else {
+      chart.replaceChildren();
+      $('dataset-chart-label').textContent = 'No close prices to chart.';
+    }
     $('dataset-page').textContent = rows.length ? rows.length + (rows.length === 1 ? ' saved row' : ' saved rows') : 'No bars were returned.';
+  }
+
+  async function remove(item, current) {
+    const summary = [item.ticker, priceBasisLabel(item.adjusted), item.start + ' to ' + item.end].join(' · ');
+    if (!confirm('Delete from Saved data?\n\n' + summary + '\nID ' + item.id +
+      '\n\nThe entry and export links will disappear. Local files and download evidence stay on disk.')) return;
+    const button = $('dataset-delete');
+    button.disabled = true;
+    try {
+      await window.removeSavedDataset(item.id);
+      list();
+      if (current !== selection) return;
+      location.hash = '#saved';
+      $('library-catalog').open = true;
+      $('library-filter').focus();
+      announce('Removed ' + summary + ' from Saved data.');
+    } catch {
+      if (current === selection) $('dataset-status').textContent =
+        'Could not confirm removal. Reload Saved data to check before retrying.';
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function open(id) {
@@ -357,6 +459,8 @@
         path: 'downloads/v1/datasets/' + id + '/bars.parquet',
       });
       $('dataset-export').href = '/api/v1/datasets/' + id + '/parquet';
+      $('dataset-csv').href = '/api/v1/datasets/' + id + '/csv';
+      $('dataset-delete').onclick = () => remove(selected, current);
       showBars(result.items, selected.coverage.missing_sessions, selected.adjusted);
       $('dataset-status').textContent = '';
       if (document.activeElement === focus || document.activeElement === document.body) {
@@ -380,10 +484,14 @@
   window.addEventListener('hashchange', openFromRoute);
   $('library-controls').onsubmit = event => {
     event.preventDefault();
+    basis = $('library-basis').value;
+    coverage = $('library-coverage').value;
     filter = $('library-filter').value.trim().toUpperCase();
     list();
   };
   $('library-clear').onclick = () => {
+    $('library-basis').value = basis = '';
+    $('library-coverage').value = coverage = '';
     $('library-filter').value = filter = '';
     $('library-filter').focus();
     list();

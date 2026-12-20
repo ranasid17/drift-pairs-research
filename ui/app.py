@@ -20,7 +20,7 @@ if not __package__:
 from ui.jobs import JobError, JobWorker
 from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for
 from ui.connection import FixtureAdapter
-from ui.download_store import read_download, DownloadError, coverage_runs
+from ui.download_store import read_download, DownloadError, UnpublishedDownload, coverage_runs
 from ui import library
 from drift_data.provider.transport import Policy
 
@@ -166,6 +166,17 @@ class Application:
         if method == 'POST' and path in ('/api/v1/session/connect', '/api/v1/instruments/resolve',
                                          '/api/v1/downloads/preview'):
             return self.onboard(env, start, path, session_id)
+        if method == 'DELETE' and path.startswith('/api/v1/datasets/'):
+            match = re.fullmatch(r'/api/v1/datasets/([a-f0-9]{64})', path)
+            if not match or env.get('QUERY_STRING') or env.get('HTTP_X_CONFIRM_DATASET') != match[1]:
+                return self.error(start, '400 Bad Request', 'INVALID_REQUEST', 'Confirm the dataset ID.')
+            try:
+                library.remove(self.workspace, match[1])
+                return self.response(start, '200 OK', {'removed': match[1]})
+            except library.DatasetNotFound:
+                return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
+            except (DownloadError, OSError):
+                return self.error(start, '409 Conflict', 'ARTIFACT_INVALID', 'Could not remove dataset.')
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
         if path in ('/', '/connection.js', '/library.js', '/coverage.js'):
@@ -180,12 +191,13 @@ class Application:
             try:
                 query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
                 if path == '/api/v1/datasets':
-                    if set(query) - {'cursor', 'ticker'} or any(len(v) != 1 for v in query.values()):
+                    if set(query) - {'cursor', 'ticker', 'basis', 'coverage'} or any(len(v) != 1 for v in query.values()):
                         raise ValueError()
                     return self.response(start, '200 OK', library.catalog(
                         self.workspace, query.get('cursor', [None])[0],
-                        query.get('ticker', [None])[0]))
-                match = re.fullmatch(r'/api/v1/datasets/([a-f0-9]{64})(?:/(bars|parquet))?', path)
+                        query.get('ticker', [None])[0], query.get('basis', [None])[0],
+                        query.get('coverage', [None])[0]))
+                match = re.fullmatch(r'/api/v1/datasets/([a-f0-9]{64})(?:/(bars|parquet|csv))?', path)
                 if not match:
                     return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
                 dataset_id, action = match.groups()
@@ -200,6 +212,15 @@ class Application:
                 if query:
                     raise ValueError()
                 info = library.dataset(self.workspace, dataset_id)
+                if action == 'csv':
+                    data = library.csv_export(self.workspace, info)
+                    basis = 'split-adjusted' if info['adjusted'] else 'raw'
+                    filename = f"drift-{info['ticker']}-{basis}-{info['start']}-{info['end']}-{dataset_id[:12]}.csv"
+                    start('200 OK', [('Content-Type', 'text/csv; charset=utf-8'),
+                                     ('Content-Length', str(len(data))),
+                                     ('Content-Disposition', f'attachment; filename="{filename}"'),
+                                     ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
+                    return [data]
                 if action == 'parquet':
                     basis = '-split-adjusted' if info['adjusted'] else '-raw'
                     filename = f"drift-{info['ticker']}{basis}.parquet"
@@ -297,7 +318,11 @@ class Application:
             if item and method == 'GET' and item[2] is None:
                 result = self.jobs.status(item[1])
                 if result['state'] == 'completed':
-                    manifest = read_download(self.workspace, result['dataset_id'])
+                    try:
+                        manifest = read_download(self.workspace, result['dataset_id'])
+                    except UnpublishedDownload:
+                        result['removed'] = True
+                        return self.response(start, '200 OK', result)
                     result['result'] = {key: manifest[key] for key in
                                         ('ticker', 'start', 'end', 'adjusted', 'observed_start', 'observed_end',
                                          'row_count', 'page_fingerprints', 'parquet_hash')}

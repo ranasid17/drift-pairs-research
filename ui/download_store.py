@@ -27,6 +27,10 @@ class DownloadError(ValueError):
     """A download cannot be published or verified."""
 
 
+class UnpublishedDownload(DownloadError):
+    """The dataset is no longer listed in the local catalog."""
+
+
 SCHEMA = pa.schema([
     pa.field('ticker', pa.string(), nullable=False),
     pa.field('session_date', pa.date32(), nullable=False),
@@ -312,7 +316,7 @@ def read_download(root, identifier):
         with closing(sqlite3.connect((base / 'catalog.sqlite3').as_uri() + '?mode=ro', uri=True)) as db:
             row = db.execute('SELECT manifest_hash FROM datasets WHERE id=?', (identifier,)).fetchone()
         if not row:
-            raise DownloadError('Dataset is unavailable.')
+            raise UnpublishedDownload('Dataset is unavailable.')
         manifest = read_catalog_manifest(target, identifier, row[0])
         if verify_download(target) != manifest:
             raise DownloadError('Artifact verification failed.')
