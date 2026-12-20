@@ -19,7 +19,7 @@ class DownloadFlowTests(ConnectionTests):
         self.assertEqual(self.call('options/discover', request)[0], 409)
         self.connect()
         self.assertEqual(self.call('options/discover', request, HTTP_X_CSRF_TOKEN='')[0], 403)
-        self.assertEqual(self.call('options/discover', dict(request, symbol='NVDA'))[0], 422)
+        self.assertEqual(self.call('options/discover', dict(request, symbol='../NVDA'))[0], 422)
         with patch('drift_data.provider.http.HTTPSAdapter.send', side_effect=AssertionError()):
             status, chain = self.call('options/discover', request)
             self.assertEqual(status, 200)

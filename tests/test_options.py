@@ -47,6 +47,22 @@ class Options(unittest.TestCase):
         return acquire(self.root, selection, online=True, credential=Credential("fake-test-key"),
                        adapter=self.adapter)
 
+    def test_other_underlyings_preserve_identity_and_reject_foreign_contracts(self):
+        for symbol, root in (("AAPL", "AAPL"), ("NVDA", "NVDA"), ("BRK.B", "BRKB")):
+            with self.subTest(symbol=symbol):
+                selection = Selection(symbol, DAY, DAY)
+                row = dict(ROW, ticker=f"O:{root}251205C00110000",
+                           underlying_ticker=symbol)
+                result = self.fetch(selection, response([row]))
+                self.assertEqual(result["status"], "observed")
+                tables = inspect(self.root, selection, result["snapshot"], include_tables=True)
+                self.assertEqual(tables["option_contracts"][0]["underlying"], symbol)
+                with self.assertRaises(ContractError):
+                    selection.match(CALL)
+        for symbol in ("../AAPL", "aapl", "AAPL/../XOM", ""):
+            with self.assertRaises(ValueError):
+                Selection(symbol, DAY, DAY)
+
     def test_dated_pagination_replay_integrity(self):
         put = dict(ROW, ticker=CALL.replace("C", "P"), contract_type="put")
         result = self.fetch(CHAIN, response([ROW], next_url=NEXT), response([put]))

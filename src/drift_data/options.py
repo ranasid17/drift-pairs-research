@@ -22,7 +22,7 @@ from .storage.store import Store, canonical, digest
 
 REFERENCE = "/v3/reference/options/contracts"
 HOST = "api.massive.com"
-OPTION = re.compile(r"O:(XOM|XLE)([0-9]?)([0-9]{6})([CP])([0-9]{8})")
+OPTION = re.compile(r"O:([A-Z][A-Z0-9.\-]{0,14}?)([0-9]?)([0-9]{6})([CP])([0-9]{8})")
 
 
 @dataclass(frozen=True)
@@ -33,7 +33,8 @@ class Selection:
     contract: str | None = None
 
     def __post_init__(self):
-        if self.underlying not in ("XOM", "XLE"):
+        if (not isinstance(self.underlying, str)
+                or not re.fullmatch(r"[A-Z0-9]{1,10}(?:[.\-][A-Z0-9]{1,5})?", self.underlying)):
             raise ValueError("Unsupported underlying.")
         if not 2000 <= self.expiry.year <= 2099:
             raise ValueError("Unsupported expiry century.")
@@ -44,13 +45,19 @@ class Selection:
 
     def match(self, ticker):
         match = OPTION.fullmatch(ticker) if isinstance(ticker, str) else None
-        if not match or match[1] != self.underlying or match[3] != self.expiry.strftime("%y%m%d"):
+        if (not match
+                or re.sub(r"[.\-]", "", match[1]) != re.sub(r"[.\-]", "", self.underlying)
+                or match[3] != self.expiry.strftime("%y%m%d")):
             raise ContractError("Option identity mismatch.")
         return match
 
     @property
     def partition(self):
-        return f"options-v1_{self.underlying}_{self.session}_{self.expiry}_{self.contract or 'chain'}".replace(":", "-")
+        symbol = self.underlying.replace(".", "-dot-")
+        contract = self.contract
+        if contract and "." in contract:
+            contract = digest(contract.encode())[:32]
+        return f"options-v1_{symbol}_{self.session}_{self.expiry}_{contract or 'chain'}".replace(":", "-")
 
     @property
     def path(self):

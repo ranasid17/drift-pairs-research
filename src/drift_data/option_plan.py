@@ -19,7 +19,7 @@ def read_chain(store, snapshot):
     prefix, symbol, session, expiry, kind = partition.split("_")
     if prefix != "options-v1" or kind != "chain":
         raise ContractError("Expected a dated chain.")
-    selection = Selection(symbol, date.fromisoformat(session), date.fromisoformat(expiry))
+    selection = Selection(symbol.replace("-dot-", "."), date.fromisoformat(session), date.fromisoformat(expiry))
     if selection.partition != partition:
         raise ContractError("Chain selection mismatch.")
     return selection, reconstruct(selection, snapshot, pages[partition])["option_contracts"]
@@ -32,7 +32,7 @@ def build(store, chains, *, right="both", strike_min=None, strike_max=None,
     low = Decimal(strike_min) if strike_min is not None else Decimal(0)
     high = Decimal(strike_max) if strike_max is not None else Decimal("1e16")
     if not low.is_finite() or not high.is_finite() or not 0 <= low <= high:
-        raise ContractError("Invalid strike range.")
+        raise ContractError("Minimum strike must be a finite nonnegative number no greater than the maximum strike.")
     start = date.fromisoformat(expiry_min) if expiry_min else date.min
     end = date.fromisoformat(expiry_max) if expiry_max else date.max
     seen = set()
@@ -58,9 +58,9 @@ def build(store, chains, *, right="both", strike_min=None, strike_max=None,
                           "session": str(selection.session), "expiry": row["expiration"],
                           "ticker": ticker, "contract_id": row["contract_id"]})
     if not tasks or set(tickers) - selected:
-        raise ContractError("No matching listing for selection.")
+        raise ContractError("No listed contracts match these dates, expiration and strike filters. Check the expiration date or widen the strike range.")
     if len(selected) > MAX_CONTRACTS or len(tasks) > MAX_REQUESTS:
-        raise ContractError("Narrow the selection to 48 tickers and 480 requests.")
+        raise ContractError(f"The selection matches {len(selected)} contracts and {len(tasks)} contract days. Narrow the strike range, choose calls or puts, or shorten the date range to stay within 48 contracts and 480 contract days.")
     filters = dict(right=right, strike_min=strike_min, strike_max=strike_max,
                    expiry_min=expiry_min, expiry_max=expiry_max, tickers=sorted(set(tickers)))
     return {"version": 1, "chains": sorted(chains), "filters": filters,

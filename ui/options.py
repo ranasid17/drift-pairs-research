@@ -36,7 +36,8 @@ class SessionAdapter:
 def schedule(data):
     first, last = date.fromisoformat(data['start']), date.fromisoformat(data['end'])
     expiries = sorted({date.fromisoformat(value) for value in data['expiries']})
-    if (data['symbol'] not in ('XLE', 'XOM') or not 0 <= (last-first).days <= 92
+    if (not isinstance(data['symbol'], str) or not re.fullmatch(r'[A-Z0-9]{1,10}(?:[.\-][A-Z0-9]{1,5})?', data['symbol'])
+            or not 0 <= (last-first).days <= 92
             or not date(2014, 6, 2) <= first <= last < datetime.now(EASTERN).date()
             or not 1 <= len(expiries) <= 4 or any(e < first or e.year > 2099 for e in expiries)):
         raise ValueError()
@@ -95,6 +96,9 @@ def catalog(root):
 
 def perform(root, action, data, access):
     if action == 'schedule':
+        if not isinstance(data['symbol'], str):
+            raise InputError('TICKER', 'Enter one underlying ticker, such as AAPL or SPY.')
+        data = dict(data, symbol=data['symbol'].strip().upper())
         return {'requests': schedule(data)}
     if action == 'discover':
         selection = Selection(data['symbol'], date.fromisoformat(data['session']),
@@ -109,8 +113,8 @@ def perform(root, action, data, access):
         try:
             return save_plan(root, data['chains'], right=data['right'],
                              strike_min=data['low'] or None, strike_max=data['high'] or None)
-        except ContractError:
-            raise InputError('FILTERS', 'Check the strike range and select 1–48 contracts, up to 480 contract days.') from None
+        except ContractError as error:
+            raise InputError('FILTERS', str(error)) from None
     if action == 'start':
         return start(root, data['plan'])
     if action == 'step':

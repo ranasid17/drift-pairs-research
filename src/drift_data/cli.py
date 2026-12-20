@@ -87,7 +87,7 @@ def main(argv=None):
     accepting.add_argument('--documents', required=True)
     options = commands.add_parser("options", help="Discover one dated expiry or probe one daily option bar.")
     options.add_argument("--config", required=True)
-    options.add_argument("--underlying", required=True, choices=("XOM", "XLE"))
+    options.add_argument("--underlying", required=True)
     options.add_argument("--session", type=date.fromisoformat, required=True)
     options.add_argument("--expiry", type=date.fromisoformat, required=True)
     options.add_argument("--contract", help="Probe this option ticker instead of discovering listings.")

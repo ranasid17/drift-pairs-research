@@ -8,7 +8,7 @@ TEXT = {"type": "string", "minLength": 1}
 DATE = {"type": "string", "format": "date"}
 DECIMAL = {"type": "string", "format": "decimal28-12"}
 COUNT = {"type": "integer", "minimum": 0}
-TICKER = {"type": "string", "pattern": "^O:[A-Z0-9]{1,6}[0-9]{6}[CP][0-9]{8}$"}
+TICKER = {"type": "string", "pattern": "^O:[A-Z][A-Z0-9.\\-]{0,15}[0-9]{6}[CP][0-9]{8}$"}
 
 
 def nullable(field):
@@ -17,7 +17,7 @@ def nullable(field):
 
 # A terms hash versions a provider ticker when its deliverable or terms change.
 TERMS = {
-    "ticker": TICKER, "underlying": {"enum": ["XOM", "XLE"]},
+    "ticker": TICKER, "underlying": {"type": "string", "pattern": "^[A-Z0-9]{1,10}(?:[.\\-][A-Z0-9]{1,5})?$"},
     "expiration": DATE, "right": {"enum": ["call", "put"]}, "strike": DECIMAL,
     "exercise_style": nullable(TEXT), "shares_per_contract": nullable(DECIMAL),
     "additional_underlyings": nullable({"type": "array", "items": {"type": "object"}}),

@@ -9,6 +9,9 @@
 
   function mode() {
     const options = $('asset-type').value === 'options';
+    $('request-fields').classList.toggle('options-fields', options);
+    $('stock-help').hidden = options;
+    $('options-help').hidden = !options;
     $('stock-builder').hidden = options;
     $('option-builder').hidden = !options;
     if (options) {
@@ -30,6 +33,7 @@
     plan = job = null;
     $('opt-review').hidden = $('opt-open').hidden = true;
     status.textContent = $('opt-error').textContent = '';
+    $('opt-progress').hidden = true;
     controls();
   }
 
@@ -58,6 +62,7 @@
     } catch (error) {
       if (current === generation) {
         status.textContent = '';
+        $('opt-progress').hidden = true;
         $('opt-error').textContent = error.message || 'Request interrupted. Check Saved data and reconnect.';
       }
     } finally {
@@ -74,7 +79,7 @@
     if (busy) return;
     reset();
     execute(async request => {
-      const selection = {symbol: $('opt-symbol').value, start: $('opt-from').value,
+      const selection = {symbol: $('opt-symbol').value.trim().toUpperCase(), start: $('opt-from').value,
         end: $('opt-to').value, expiries: unique([$('opt-expiry').value, $('opt-second').value].filter(Boolean))};
       const key = JSON.stringify(selection);
       if (selectionKey !== key) {
@@ -83,8 +88,10 @@
       }
       const {requests} = await request('schedule', selection);
       for (const item of requests.slice(chains.length)) {
-        status.textContent = 'Checking listings ' + (chains.length + 1) + ' of ' + requests.length +
-          ' · ' + item.session + ' · expires ' + item.expiry;
+        $('opt-progress').hidden = false;
+        status.textContent = 'Checking listings ' + (chains.length + 1) + ' of ' + requests.length;
+        $('opt-progress-session').textContent = item.session;
+        $('opt-progress-expiry').textContent = item.expiry;
         const result = await request('discover', item);
         chains.push(result.snapshot);
       }
@@ -93,14 +100,35 @@
       plan = result.plan;
       status.textContent = '';
       const seconds = result.minimum_spacing_seconds;
-      $('opt-estimate').textContent = result.contracts + ' contracts · ' + result.requests +
-        ' daily requests · about ' + Math.ceil(result.estimated_bytes / 1024) +
-        ' KiB · at least ' + Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's plus network time and retries.';
-      $('opt-selection').replaceChildren(...unique(result.tasks.map(t => t.ticker)).map(ticker => {
-        const line = document.createElement('div');
-        line.textContent = ticker;
-        return line;
+      $('opt-progress').hidden = true;
+      const details = [
+        ['Contracts', result.contracts], ['Daily requests', result.requests],
+        ['Estimated size', Math.ceil(result.estimated_bytes / 1024) + ' KiB'],
+        ['Minimum time', Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's plus network time and retries']
+      ];
+      $('opt-estimate').replaceChildren(...details.map(([label, value]) => {
+        const row = document.createElement('tr');
+        const heading = document.createElement('th');
+        heading.scope = 'row';
+        heading.textContent = label;
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(heading, cell);
+        return row;
       }));
+      const table = document.createElement('table');
+      const caption = document.createElement('caption');
+      caption.textContent = 'Selected option contracts';
+      const body = document.createElement('tbody');
+      for (const ticker of unique(result.tasks.map(t => t.ticker))) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.textContent = ticker;
+        row.append(cell);
+        body.append(row);
+      }
+      table.append(caption, body);
+      $('opt-selection').replaceChildren(table);
       $('opt-review').hidden = false;
       requestAnimationFrame(() => $('opt-download').focus());
     });
@@ -113,6 +141,8 @@
       $('opt-review').hidden = true;
       controls();
     }
+    $('opt-progress').hidden = false;
+    $('opt-progress-session').textContent = $('opt-progress-expiry').textContent = '—';
     status.textContent = 'Downloading daily options…';
     while (!pause) {
       const result = await request('step', {job});

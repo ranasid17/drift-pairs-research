@@ -1,5 +1,16 @@
 # Historical option discovery
 
+The download form accepts an underlying ticker such as AAPL, NVDA or SPY.
+Drift queries dated provider listings for the entered symbol. Available
+contracts and historical access depend on the provider and subscription.
+Existing XOM/XLE snapshots and reviewed XLE split mappings remain readable.
+Enter a narrower strike range or shorter date range when the preview reports
+more than 48 contracts or 480 contract days. A no-match result means the dated
+listings did not match the expiration and strike filters.
+
+Provider contract filters are documented in [Massive's contract reference](https://massive.com/docs/rest/options/contracts/all-contracts).
+
+
 Use the installed Drift CLI and the same runtime POLYGON_API_KEY as the
 foundation downloader. Each online command creates a fresh, private snapshot
 under the configured data root. The options adapter contacts api.massive.com

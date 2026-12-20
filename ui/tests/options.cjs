@@ -23,8 +23,16 @@ async function run() {
     await page.goto(line.toString().trim().split(' ').pop());
     await field('key').fill('demo-connect');
     await field('key').press('Enter');
+    const controls = await page.locator('#theme, #download-basis, #asset-type, #from').evaluateAll(elements =>
+      elements.map(element => {
+        const style = getComputedStyle(element);
+        return [style.fontFamily, style.fontSize, element.getBoundingClientRect().height];
+      }));
+    assert.deepEqual(controls[0], controls[1]);
+    assert.deepEqual(controls[1], controls[2]);
+    assert.deepEqual(controls[2], controls[3]);
     await field('asset-type').selectOption('options');
-    await field('opt-symbol').selectOption('XLE');
+    await field('opt-symbol').fill('XLE');
     await field('opt-from').fill('2025-12-02');
     await field('opt-to').fill('2025-12-03');
     await field('opt-expiry').fill('2025-12-19');
@@ -34,7 +42,7 @@ async function run() {
     await field('opt-preview').press('Enter');
     await page.locator('#opt-download:visible, #opt-error:not(:empty)').first().waitFor();
     assert.equal(await field('opt-error').textContent(), '');
-    assert.match(await field('opt-estimate').innerText(), /4 contracts · 8 daily requests/);
+    assert.match(await field('opt-estimate').innerText(), /Contracts\s+4\s+Daily requests\s+8/);
     await field('opt-download').press('Enter');
     await field('opt-pause').click();
     await field('opt-resume').click();
@@ -69,6 +77,35 @@ async function run() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
     await field('opt-underlying').click();
     assert.equal(await field('library-filter').inputValue(), 'XLE');
+    await page.locator('nav a[href="#new"]').click();
+    await field('key').fill('demo-connect');
+    await field('key').press('Enter');
+    await field('asset-type').selectOption('options');
+    await field('opt-symbol').fill('aapl');
+    await field('opt-from').fill('2025-12-02');
+    await field('opt-to').fill('2025-12-02');
+    await field('opt-expiry').fill('2025-12-19');
+    await field('opt-second').fill('');
+    await field('opt-low').fill('9999');
+    await field('opt-high').fill('9999');
+    await field('opt-preview').click();
+    await field('opt-error').getByText(/No listed contracts match/).waitFor();
+    await field('opt-low').fill('110');
+    await field('opt-high').fill('110');
+    await field('opt-preview').click();
+    await field('opt-download').waitFor();
+    assert.equal(await field('opt-error').textContent(), '');
+    assert.match(await field('opt-selection').textContent(), /O:AAPL/);
+    await field('opt-download').click();
+    await field('opt-open').waitFor();
+    await field('opt-open').click();
+    await field('opt-export').waitFor();
+    const [aaplDownload] = await Promise.all([page.waitForEvent('download'), field('opt-export').click()]);
+    const aaplMoved = join(workspace, 'aapl.zip');
+    await aaplDownload.saveAs(aaplMoved);
+    const aaplVerified = JSON.parse(execFileSync(process.env.PYTHON || 'python',
+      ['-m', 'drift_data', 'options-verify', '--bundle', aaplMoved]));
+    assert.equal(aaplVerified.rows.option_daily_bars, 2);
     assert.deepEqual(errors, []);
   } finally {
     server.kill();
