@@ -1,6 +1,6 @@
 """Offline foundation commands; future online commands require explicit flags."""
 import argparse
-from datetime import datetime
+from datetime import date, datetime
 import sqlite3
 import json
 import sys
@@ -85,7 +85,19 @@ def main(argv=None):
     accepting.add_argument('--audit', required=True)
     accepting.add_argument('--identity-receipt', action='append', required=True)
     accepting.add_argument('--documents', required=True)
+    options = commands.add_parser("options", help="Discover one dated expiry or probe one daily option bar.")
+    options.add_argument("--config", required=True)
+    options.add_argument("--underlying", required=True, choices=("XOM", "XLE"))
+    options.add_argument("--session", type=date.fromisoformat, required=True)
+    options.add_argument("--expiry", type=date.fromisoformat, required=True)
+    options.add_argument("--contract", help="Probe this option ticker instead of discovering listings.")
+    options.add_argument("--show-listings", action="store_true", help="Include offline contract and listing rows.")
+    mode = options.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--online", action="store_true")
+    mode.add_argument("--snapshot", help="Verify a published snapshot offline.")
     args = parser.parse_args(argv)
+    if args.command == "options" and args.show_listings and (args.online or args.contract):
+        parser.error("--show-listings requires a chain --snapshot")
     if args.command == 'replay':
         from drift_data.reproduction.bundle import replay
         from drift_data.schemas import ContractError
@@ -102,6 +114,22 @@ def main(argv=None):
     except ConfigError as error:
         print(str(error), file=sys.stderr)
         return int(ExitCode.CONTRACT)
+    if args.command == "options":
+        from drift_data.options import Selection, acquire, inspect
+        from drift_data.provider.errors import ProviderError
+        from drift_data.storage.store import StorageError
+        try:
+            selection = Selection(args.underlying, args.session, args.expiry, args.contract)
+            if args.online:
+                result = acquire(config.data_root, selection, online=True)
+            else:
+                result = inspect(config.data_root, selection, args.snapshot, include_tables=args.show_listings)
+        except ProviderError as error:
+            result = {"status": error.code.value}
+        except (ValueError, StorageError, OSError, sqlite3.Error, ArithmeticError):
+            result = {"status": "invalid_selection_or_evidence"}
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["status"] in ("observed", "empty") else 1
     if args.command == 'resolve-pilot':
         from drift_data.acceptance import resolve
         from drift_data.storage.store import StorageError
