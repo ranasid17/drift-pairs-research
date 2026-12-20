@@ -123,7 +123,8 @@
       catalog.hidden = !count;
       status.textContent = count ? count + (count === 1 ? ' dataset shown.' : ' datasets shown.') :
         basis || coverage ? 'No saved datasets match these filters.' :
-        filter ? 'No saved datasets match “' + filter + '”.' : 'No saved downloads yet.';
+        filter ? 'No saved datasets match “' + filter + '”.' :
+        $('opt-library').hidden ? 'No saved downloads yet.' : 'No saved stock or ETF downloads yet.';
     } catch {
       if (request !== catalogRequest) return;
       status.textContent = more ? 'Could not load more datasets. Retry or start a new search.' :

@@ -81,7 +81,7 @@ def cancel(root, job):
         return summary(state)
 
 
-def run(root, job, *, online=False, limit=20, credential=None, adapter=None):
+def run(root, job, *, online=False, limit=20, credential=None, adapter=None, share_dispatch=True):
     if online is not True:
         raise ProviderError(FailureCode.OFFLINE)
     if not 1 <= limit <= 480:
@@ -104,7 +104,7 @@ def run(root, job, *, online=False, limit=20, credential=None, adapter=None):
             if current["status"] == "cancelled":
                 return summary(current)
             result = acquire(root, selection_for(plan["tasks"][index]), online=True,
-                             credential=credential, adapter=adapter)
+                             credential=credential, adapter=adapter, share_dispatch=share_dispatch)
             with store._lock("option-state", job):
                 current = store._read(path)
                 if current["status"] == "cancelled":

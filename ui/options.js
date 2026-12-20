@@ -1,0 +1,337 @@
+(() => {
+  const api = window.optionsApi;
+  let plan, job, busy = false, pause = false, generation = 0;
+  let chains = [], selectionKey, history = [], revision = 0, libraryRevision = 0;
+  const status = $('opt-status');
+  const unique = values => [...new Set(values)].sort();
+  const price = value => value == null ? '—' : '$' + Number(value).toLocaleString('en-US',
+    {minimumFractionDigits: 2, maximumFractionDigits: 6});
+
+  function mode() {
+    const options = $('asset-type').value === 'options';
+    $('stock-builder').hidden = options;
+    $('option-builder').hidden = !options;
+    if (options) {
+      $('opt-from').value ||= $('to').value;
+      $('opt-to').value ||= $('to').value;
+    }
+  }
+  $('asset-type').onchange = mode;
+
+  function controls() {
+    $('asset-type').disabled = busy;
+    $('option-fields').disabled = busy;
+    $('opt-download').disabled = busy;
+    $('opt-pause').hidden = !busy || !job;
+    $('opt-resume').hidden = $('opt-cancel').hidden = busy || !job;
+  }
+
+  function reset() {
+    plan = job = null;
+    $('opt-review').hidden = $('opt-open').hidden = true;
+    status.textContent = $('opt-error').textContent = '';
+    controls();
+  }
+
+  window.addEventListener('drift-connection', () => {
+    generation++;
+    busy = false;
+    chains = [];
+    reset();
+  });
+  $('option-form').oninput = reset;
+
+  async function execute(task) {
+    if (busy) return;
+    const current = ++generation;
+    busy = true;
+    pause = false;
+    $('opt-error').textContent = '';
+    controls();
+    async function request(path, data) {
+      const result = await api(path, data);
+      if (current !== generation) throw Error('Session changed.');
+      return result;
+    }
+    try {
+      await task(request);
+    } catch (error) {
+      if (current === generation) {
+        status.textContent = '';
+        $('opt-error').textContent = error.message || 'Request interrupted. Check Saved data and reconnect.';
+      }
+    } finally {
+      if (current === generation) {
+        busy = false;
+        controls();
+        if (location.hash.startsWith('#saved')) refresh();
+      }
+    }
+  }
+
+  $('option-form').onsubmit = event => {
+    event.preventDefault();
+    if (busy) return;
+    reset();
+    execute(async request => {
+      const selection = {symbol: $('opt-symbol').value, start: $('opt-from').value,
+        end: $('opt-to').value, expiries: unique([$('opt-expiry').value, $('opt-second').value].filter(Boolean))};
+      const key = JSON.stringify(selection);
+      if (selectionKey !== key) {
+        selectionKey = key;
+        chains = [];
+      }
+      const {requests} = await request('schedule', selection);
+      for (const item of requests.slice(chains.length)) {
+        status.textContent = 'Checking listings ' + (chains.length + 1) + ' of ' + requests.length +
+          ' · ' + item.session + ' · expires ' + item.expiry;
+        const result = await request('discover', item);
+        chains.push(result.snapshot);
+      }
+      const result = await request('preview', {chains, right: $('opt-right').value,
+        low: $('opt-low').value, high: $('opt-high').value});
+      plan = result.plan;
+      status.textContent = '';
+      const seconds = result.minimum_spacing_seconds;
+      $('opt-estimate').textContent = result.contracts + ' contracts · ' + result.requests +
+        ' daily requests · about ' + Math.ceil(result.estimated_bytes / 1024) +
+        ' KiB · at least ' + Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's plus network time and retries.';
+      $('opt-selection').replaceChildren(...unique(result.tasks.map(t => t.ticker)).map(ticker => {
+        const line = document.createElement('div');
+        line.textContent = ticker;
+        return line;
+      }));
+      $('opt-review').hidden = false;
+      requestAnimationFrame(() => $('opt-download').focus());
+    });
+  };
+
+  async function download(request) {
+    if (!job) {
+      const result = await request('start', {plan});
+      job = result.job;
+      $('opt-review').hidden = true;
+      controls();
+    }
+    status.textContent = 'Downloading daily options…';
+    while (!pause) {
+      const result = await request('step', {job});
+      status.textContent = result.completed + ' of ' + result.total + ' contract days checked.';
+      if (result.status === 'complete') {
+        $('opt-open').href = '#saved/options/' + job;
+        $('opt-open').hidden = false;
+        job = plan = null;
+        $('opt-open').focus();
+        return;
+      }
+      if (result.status === 'incomplete') {
+        throw Error('Download stopped (' + result.failures.join(', ') + '). Check access and resume.');
+      }
+    }
+    status.textContent += ' Paused.';
+  }
+
+  $('opt-download').onclick = $('opt-resume').onclick = () => execute(download);
+  $('opt-pause').onclick = () => {
+    pause = true;
+    status.textContent = 'Pausing after this request…';
+  };
+  $('opt-cancel').onclick = () => execute(async request => {
+    await request('cancel', {job});
+    reset();
+    status.textContent = 'Cancelled. Completed requests are available in Saved data.';
+  });
+
+  function button(text, action) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.className = 'secondary';
+    control.textContent = text;
+    control.onclick = action;
+    return control;
+  }
+
+  function resume(item) {
+    location.hash = '#new';
+    if ($('builder').hidden) {
+      $('key').focus();
+      announce('Connect and choose Resume in Saved data.');
+      return;
+    }
+    reset();
+    $('asset-type').value = 'options';
+    mode();
+    job = item.job;
+    execute(download);
+  }
+
+  async function refresh() {
+    const current = ++libraryRevision;
+    try {
+      const {items} = await api('library');
+      if (current !== libraryRevision) return;
+      const ticker = $('library-filter').value.trim().toUpperCase();
+      const coverage = $('library-coverage').value;
+      const body = $('opt-saved');
+      body.replaceChildren();
+      for (const item of items) {
+        if (item.unavailable) {
+          body.insertRow().insertCell().textContent = 'Unavailable options dataset';
+          continue;
+        }
+        const outcome = item.bars === item.total ? 'complete' : item.bars ? 'partial' : 'empty';
+        if (!item.symbols.some(s => s.includes(ticker)) || $('library-basis').value === 'split-adjusted' ||
+            (coverage && coverage !== outcome)) continue;
+        const row = body.insertRow();
+        const link = document.createElement('a');
+        link.href = '#saved/options/' + item.job;
+        link.textContent = item.symbols.join(', ') + ' · Options';
+        row.insertCell().append(link);
+        renderDateRange(row.insertCell(), item.start, item.end);
+        row.insertCell().textContent = item.contracts;
+        row.insertCell().textContent = item.bars + ' / ' + item.total;
+        row.insertCell().textContent = item.status + ' · ' + outcome + ' pricing';
+        row.insertCell().textContent = new Date(item.updated).toLocaleString();
+        const progress = row.insertCell();
+        progress.textContent = item.completed + ' / ' + item.total + ' ';
+        if (['paused', 'incomplete'].includes(item.status)) {
+          const action = button('Resume', () => resume(item));
+          action.disabled = busy;
+          progress.append(action);
+        }
+      }
+      $('opt-library').hidden = $('stock-heading').hidden = !body.rows.length;
+      if (body.rows.length && $('library-status').textContent === 'No saved downloads yet.') {
+        $('library-status').textContent = 'No saved stock or ETF downloads yet.';
+      }
+    } catch {
+      $('opt-library-error').textContent = 'Could not load saved options.';
+    }
+  }
+
+  $('library-controls').addEventListener('submit', refresh);
+  $('library-clear').addEventListener('click', refresh);
+
+  function chart(rows) {
+    const canvas = $('opt-chart');
+    const values = rows.filter(r => r.close != null).map(r => Number(r.close));
+    canvas.hidden = !values.length;
+    if (!values.length) return;
+    const min = Math.min(...values), max = Math.max(...values);
+    const ctx = canvas.getContext('2d');
+    const style = getComputedStyle(canvas);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = style.color;
+    ctx.font = '15px system-ui';
+    ctx.fillText(price(max), 8, 26);
+    if (min !== max) ctx.fillText(price(min), 8, 158);
+    ctx.fillText(rows[0].session, 95, 188);
+    if (rows.length > 1) ctx.fillText(rows.at(-1).session, 775, 188);
+    ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue('--accent').trim();
+    ctx.lineWidth = 3;
+    let last;
+    rows.forEach((r, i) => {
+      if (r.close == null) { last = null; return; }
+      const x = rows.length === 1 ? 440 : 100 + 755 * i / (rows.length - 1);
+      const y = min === max ? 90 : 155 - 130 * (Number(r.close) - min) / (max - min);
+      ctx.beginPath();
+      if (last) { ctx.moveTo(...last); ctx.lineTo(x, y); ctx.stroke(); }
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, 2 * Math.PI);
+      ctx.fill();
+      last = [x, y];
+    });
+  }
+
+  function detail(selected) {
+    const rows = history.filter(r => r.contract_id === selected.contract_id);
+    $('opt-contract').textContent = selected.ticker;
+    $('opt-terms').textContent = [selected.right, price(selected.strike) + ' strike', 'Expires ' +
+      selected.expiry, selected.style, selected.shares && selected.shares + ' shares per contract'].filter(Boolean).join(' · ');
+    $('opt-history').replaceChildren();
+    for (const row of rows) {
+      const tr = $('opt-history').insertRow();
+      for (const value of [row.session, price(row.close), row.volume ?? '—', row.status.replaceAll('_', ' ')]) {
+        tr.insertCell().textContent = value;
+      }
+    }
+    $('opt-detail').hidden = false;
+    chart(rows);
+    $('opt-contract').focus();
+  }
+
+  function chain() {
+    $('opt-detail').hidden = true;
+    const rows = history.filter(r => r.session === $('opt-session').value && r.expiry === $('opt-term').value);
+    const strikes = new Map();
+    for (const r of rows) {
+      const key = r.symbol + ' ' + Number(r.strike);
+      if (!strikes.has(key)) strikes.set(key, {strike: r.strike, symbol: r.symbol, call: [], put: []});
+      strikes.get(key)[r.right].push(r);
+    }
+    $('opt-strikes').replaceChildren();
+    for (const group of [...strikes.values()].sort((a,b) => a.strike - b.strike)) {
+      const tr = $('opt-strikes').insertRow();
+      for (const side of ['call', 'put']) {
+        if (side === 'put') tr.insertCell().textContent = group.symbol + ' ' + price(group.strike);
+        const close = tr.insertCell(), volume = tr.insertCell();
+        if (!group[side].length) close.textContent = volume.textContent = '—';
+        for (const row of group[side]) {
+          const label = row.status === 'no_bar_returned' ? 'No bar' : row.status.replaceAll('_', ' ');
+          const control = button(row.close == null ? label : price(row.close), () => detail(row));
+          control.setAttribute('aria-label', row.ticker + ' · ' + control.textContent);
+          close.append(control);
+          const value = document.createElement('div');
+          value.textContent = row.volume ?? '—';
+          volume.append(value);
+        }
+      }
+    }
+  }
+
+  function sessionChanged() {
+    const rows = history.filter(r => r.session === $('opt-session').value);
+    const previous = $('opt-term').value;
+    const terms = unique(rows.map(r => r.expiry));
+    $('opt-term').replaceChildren(...terms.map(value => new Option(value, value)));
+    if (terms.includes(previous)) $('opt-term').value = previous;
+    chain();
+  }
+  $('opt-session').onchange = sessionChanged;
+  $('opt-term').onchange = chain;
+
+  async function route() {
+    const current = ++revision;
+    $('opt-explorer').hidden = true;
+    $('opt-library-error').textContent = '';
+    const id = /^#saved\/options\/([a-f0-9]{32})$/.exec(location.hash)?.[1];
+    if (location.hash.startsWith('#saved')) refresh();
+    if (location.hash === '#saved') $('library-catalog').open = true;
+    if (!id) return;
+    try {
+      const item = await api(id);
+      if (current !== revision) return;
+      history = item.history;
+      $('library-catalog').open = false;
+      $('opt-title').textContent = item.symbols.join(', ') + ' · Option chain';
+      $('opt-coverage').textContent = item.bars + ' bars across ' + item.total +
+        ' planned contract days · ' + item.status + ' · Split reconciliation ' + item.adjustments.replaceAll('_', ' ');
+      $('opt-session').replaceChildren(...unique(history.map(r => r.session)).map(value => new Option(value, value)));
+      $('opt-underlying').onclick = () => {
+        $('library-filter').value = item.symbols[0];
+        $('library-basis').value = $('library-coverage').value = '';
+        $('library-catalog').open = true;
+        $('library-controls').requestSubmit();
+        $('library-filter').focus();
+      };
+      sessionChanged();
+      $('opt-explorer').hidden = false;
+      $('opt-title').focus();
+    } catch {
+      if (current === revision) $('opt-library-error').textContent = 'Could not verify this options dataset.';
+    }
+  }
+
+  window.addEventListener('hashchange', route);
+  route();
+})();

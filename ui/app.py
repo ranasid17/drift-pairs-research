@@ -21,7 +21,7 @@ from ui.jobs import JobError, JobWorker
 from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for, plan_download
 from ui.connection import FixtureAdapter
 from ui.download_store import read_download, DownloadError, UnpublishedDownload, coverage_runs
-from ui import library
+from ui import library, options
 from drift_data.provider.transport import Policy
 
 UI_ROOT = Path(__file__).resolve().parent
@@ -177,9 +177,12 @@ class Application:
                 return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
             except (DownloadError, OSError):
                 return self.error(start, '409 Conflict', 'ARTIFACT_INVALID', 'Could not remove dataset.')
+        if path.startswith('/api/v1/options/'):
+            result = options.handle(self, env, session_id, path.removeprefix('/api/v1/options/'))
+            return self.response(start, '200 OK', result)
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
-        if path in ('/', '/connection.js', '/library.js', '/coverage.js'):
+        if path in ('/', '/connection.js', '/library.js', '/coverage.js', '/options.js'):
             name, mime = ('index.html', 'text/html') if path == '/' else (path[1:], 'text/javascript')
             data = (UI_ROOT / name).read_bytes()
             start('200 OK', [('Content-Type', mime + '; charset=utf-8'), ('Content-Length', str(len(data))),

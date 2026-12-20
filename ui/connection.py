@@ -115,6 +115,32 @@ class FixtureAdapter:
         if status != 200:
             return Response(status, {}, b'{}')
         parts = urlsplit(url).path.split('/')
+        if '/v3/reference/options/contracts' in url:
+            params = parse_qs(urlsplit(url).query)
+            symbol = params['underlying_ticker'][0]
+            expiry = date.fromisoformat(params['expiration_date'][0])
+            day = date.fromisoformat(params['as_of'][0])
+            rows = []
+            if day <= expiry:
+                strikes = [88, 90, 92] if symbol == 'XLE' else [105, 110, 115]
+                if symbol == 'XLE' and day >= date(2025, 12, 5):
+                    strikes = [s // 2 for s in strikes]
+                for strike in strikes:
+                    for code, right in [('C', 'call'), ('P', 'put')]:
+                        rows.append(dict(ticker=f'O:{symbol}{expiry:%y%m%d}{code}{strike*1000:08d}',
+                                         underlying_ticker=symbol, expiration_date=str(expiry),
+                                         strike_price=strike, contract_type=right,
+                                         exercise_style='american', shares_per_contract=100))
+            return Response(200, {}, json.dumps({'status': 'OK', 'results': rows}).encode())
+        if '/v2/aggs/ticker/O:' in url:
+            ticker = parts[4]
+            day = date.fromisoformat(parts[-1])
+            stamp = datetime.combine(day, datetime.min.time(), EASTERN)
+            base = round(2 + (day.day % 7) / 10 + int(ticker[-8:]) % 7000 / 1000, 2)
+            rows = [] if ticker[-9] == 'P' and day.day % 3 == 0 else [
+                dict(t=int(stamp.timestamp()*1000), o=base, h=round(base+1, 2), l=round(base-1, 2), c=round(base+.25, 2), v=120)]
+            return Response(200, {}, json.dumps(dict(status='OK', ticker=ticker, adjusted=False,
+                                                       results=rows)).encode())
         if '/v2/aggs/ticker/' in url:
             ticker, start, end = parts[4], date.fromisoformat(parts[-2]), date.fromisoformat(parts[-1])
             calendar = exchange_calendars.get_calendar('XNYS', start=(start-timedelta(days=10)).isoformat(),

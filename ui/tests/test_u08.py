@@ -14,6 +14,35 @@ from test_connection import ConnectionTests
 
 
 class DownloadFlowTests(ConnectionTests):
+    def test_options_preview_recovery_and_offline_history(self):
+        request = dict(symbol='XLE', session='2025-12-04', expiry='2025-12-19')
+        self.assertEqual(self.call('options/discover', request)[0], 409)
+        self.connect()
+        self.assertEqual(self.call('options/discover', request, HTTP_X_CSRF_TOKEN='')[0], 403)
+        self.assertEqual(self.call('options/discover', dict(request, symbol='NVDA'))[0], 422)
+        with patch('drift_data.provider.http.HTTPSAdapter.send', side_effect=AssertionError()):
+            status, chain = self.call('options/discover', request)
+            self.assertEqual(status, 200)
+            filters = dict(chains=[chain['snapshot']], low='999', high='', right='call')
+            self.assertEqual(self.call('options/preview', filters)[0], 422)
+            status, preview = self.call('options/preview', dict(filters, low='92'))
+            self.assertEqual(status, 200)
+            self.assertEqual(preview['requests'], 1)
+            self.assertEqual(self.call('options/start', {'plan': '0'*64})[0], 422)
+            payload = {'plan': preview['plan']}
+            status, job = self.call('options/start', payload)
+            self.assertEqual(status, 200)
+            self.assertEqual(self.call('options/start', payload)[0], 422)
+            self.assertEqual(self.call('options/library')[1]['items'][0]['status'], 'paused')
+            self.assertEqual(self.call('options/step', {'job': job['job']})[1]['status'], 'complete')
+        self.call('session/disconnect', {})
+        status, item = self.call('options/' + job['job'])
+        self.assertEqual(status, 200)
+        self.assertEqual(item['bars'], 1)
+        self.assertEqual(item['history'][0]['strike'], '92')
+        self.assertEqual(self.call('options/../config')[0], 422)
+        self.assertEqual(self.call('datasets')[1]['items'], [])
+
     def test_provider_outcomes_do_not_publish_incomplete_data(self):
         import json
         responses = {
