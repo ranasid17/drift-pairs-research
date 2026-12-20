@@ -1,6 +1,6 @@
 """Publish complete U04 daily page chains as immutable local downloads."""
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, localcontext
 import fcntl
@@ -25,6 +25,14 @@ from drift_data.storage.store import canonical, digest, _write, _sync_dir
 
 class DownloadError(ValueError):
     """A download cannot be published or verified."""
+
+
+class IncompleteRefresh(DownloadError):
+    """A refreshed series lost previously observed sessions."""
+
+
+class NoNewBars(DownloadError):
+    """An update returned no bars after the previous requested end."""
 
 
 class UnpublishedDownload(DownloadError):
@@ -141,6 +149,29 @@ def publish_download(root, result, *, lock_timeout=None):
     if (sum(page.row_count for page in chain.pages) != chain.row_count
             or chain.empty != (chain.row_count == 0)):
         raise DownloadError('Page chain row count mismatch.')
+    parent = None
+    if request.parent_id:
+        parent = read_download(root, request.parent_id)
+        previous_end = date.fromisoformat(parent['end'])
+        original_start = date.fromisoformat(parent['start'])
+        fetch_start = original_start if request.adjusted else previous_end + timedelta(days=1)
+        if (parent['ticker'] != request.ticker or parent['adjusted'] != request.adjusted
+                or request.start != fetch_start or parent['daily_contract'] != DAILY_CONTRACT
+                or parent['instrument'] != asdict(instrument)):
+            raise DownloadError('Incompatible update.')
+        if not any(day > previous_end for day in rows):
+            raise NoNewBars()
+        path = Path(root) / 'downloads/v1/datasets' / request.parent_id / 'bars.parquet'
+        for prior in pq.ParquetFile(path).read().to_pylist():
+            day = prior['session_date']
+            if day > previous_end or prior['ticker'] != request.ticker:
+                raise DownloadError('Invalid parent bar.')
+            if request.adjusted:
+                if day not in rows:
+                    raise IncompleteRefresh()
+            else:
+                rows[day] = prior
+        request = replace(request, start=original_start)
     expected = set(scheduled_sessions(request.start, request.end))
     if set(rows) - expected:
         raise DownloadError('Bar falls outside an expected session.')
@@ -160,6 +191,10 @@ def publish_download(root, result, *, lock_timeout=None):
                   'start': request.start.isoformat(), 'end': request.end.isoformat(),
                   'instrument': asdict(instrument), 'daily_contract': DAILY_CONTRACT,
                   'raw_hashes': [digest(value) for value in raw], 'parquet_hash': digest(parquet)}
+    if parent:
+        descriptor.update(parent_id=request.parent_id, parent_manifest_hash=digest(canonical(parent)),
+                          fetch_start=fetch_start.isoformat(),
+                          update_mode='full-refresh' if request.adjusted else 'append')
     if request.adjusted:
         descriptor['adjusted'] = True
     identifier = digest(canonical(descriptor))
@@ -242,6 +277,9 @@ def publish_download(root, result, *, lock_timeout=None):
             with closing(sqlite3.connect(db_path)) as db, db:
                 db.execute('CREATE TABLE IF NOT EXISTS datasets (id TEXT PRIMARY KEY, manifest_hash TEXT NOT NULL)')
                 manifest_hash = digest(canonical(manifest))
+                if parent and not db.execute('SELECT 1 FROM datasets WHERE id=? AND manifest_hash=?',
+                                             (request.parent_id, descriptor['parent_manifest_hash'])).fetchone():
+                    raise DownloadError('Parent unavailable.')
                 prior = db.execute('SELECT manifest_hash FROM datasets WHERE id=?', (identifier,)).fetchone()
                 if prior and prior[0] != manifest_hash:
                     raise DownloadError('Catalog conflict.')

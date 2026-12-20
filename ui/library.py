@@ -131,6 +131,7 @@ def dataset(root, dataset_id):
     return {'id': dataset_id, 'ticker': manifest['ticker'], 'start': manifest['start'],
             'end': manifest['end'], 'adjusted': manifest['adjusted'], 'observed_start': manifest['observed_start'],
             'observed_end': manifest['observed_end'], 'row_count': manifest['row_count'],
+            'parent_id': manifest.get('parent_id'), 'update_mode': manifest.get('update_mode'),
             'acquired_at': acquired.isoformat() if acquired != UNDATED else None,
             'coverage': coverage, 'page_count': len(manifest['page_fingerprints']),
             'parquet_hash': manifest['parquet_hash'], 'daily_contract': manifest['daily_contract']}

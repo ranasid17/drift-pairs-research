@@ -460,11 +460,12 @@
       $('dataset-coverage-label').textContent = 'Coverage · ' + selected.coverage.outcome;
       renderCoverage($('dataset-coverage'), selected, selected.coverage, selected.coverage_runs);
       renderLineage($('dataset-lineage'), {
-        pages: selected.page_count, id, checksum: selected.parquet_hash, contract: selected.daily_contract,
+        pages: selected.page_count, parent: selected.parent_id, id, checksum: selected.parquet_hash, contract: selected.daily_contract,
         path: 'downloads/v1/datasets/' + id + '/bars.parquet',
       });
       $('dataset-export').href = '/api/v1/datasets/' + id + '/parquet';
       $('dataset-csv').href = '/api/v1/datasets/' + id + '/csv';
+      $('dataset-update').onclick = () => window.prepareUpdate(selected);
       $('dataset-delete').onclick = () => remove(selected, current);
       showBars(result.items, selected.coverage.missing_sessions, selected.adjusted);
       $('dataset-status').textContent = '';

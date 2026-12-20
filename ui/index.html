@@ -183,9 +183,10 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 </section>
 <section id="builder" hidden>
 <h2>Daily price history</h2>
-<p class="muted">Choose one US stock or ETF and up to five years of daily bars. Both dates are included.</p>
+<p class="muted">Enter up to 20 US stocks or ETFs separated by commas. Choose up to five years of daily bars. Both dates are included.</p>
+<div id="update-mode" hidden><p id="update-note"></p><button class="secondary" id="exit-update">Start a new request</button></div>
 <form id="lookup" class="controls" novalidate>
-<label>Ticker<input id="symbol-input" aria-describedby="request-error" placeholder="AAPL" maxlength="16" autocomplete="off" spellcheck="false"></label>
+<label>Ticker<input id="symbol-input" aria-describedby="request-error" placeholder="AAPL, NVDA, SPY" maxlength="400" autocomplete="off" spellcheck="false"></label>
 <button id="resolve" class="secondary" type="button">Look up ticker</button>
 <label>Start date<input id="from" type="date" aria-describedby="request-error"></label>
 <label>End date<input id="to" type="date" aria-describedby="request-error"></label>
@@ -206,6 +207,8 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <section id="activity" hidden>
 <h2 id="activity-title" tabindex="-1">Download progress</h2>
 <table id="activity-details" aria-label="Download progress details"><tbody id="active-request"></tbody><tbody id="download-status"></tbody></table>
+<div class="scroll" id="batch-panel" hidden tabindex="0" role="region" aria-label="Ticker progress">
+<table><thead><tr><th scope="col">Ticker</th><th scope="col">Status</th><th scope="col">Pages</th><th scope="col">Rows</th><th scope="col">Result</th></tr></thead><tbody id="batch-rows"></tbody></table></div>
 <table id="download-summary" aria-label="Saved download details" hidden><tbody>
 <tr><th scope="row">Ticker</th><td id="download-ticker"></td></tr>
 <tr><th scope="row">Requested</th><td id="download-requested" class="date-range"></td></tr>
@@ -239,6 +242,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button></details>
 <p id="dataset-status" role="status"></p>
 <div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><div class="actions"><a id="dataset-export" class="button-link secondary">Export Parquet</a><a id="dataset-csv" class="button-link secondary">Export CSV</a>
+<button id="dataset-update">Update dataset</button>
 <button id="dataset-delete" class="secondary">Delete from Saved data</button></div></div>
 <table id="dataset-summary" aria-label="Dataset dates"><tbody>
 <tr><th scope="row">Requested</th><td id="dataset-requested" class="date-range"></td></tr>
@@ -286,10 +290,11 @@ function renderDateRange(container, start, end) {
   else if (!end || start === end) container.replaceChildren('On ', date(start));
   else container.replaceChildren('From ', date(start), ' to ', date(end));
 }
-function renderLineage(body, {pages, path, id, checksum, contract}) {
+function renderLineage(body, {pages, path, id, checksum, contract, parent}) {
   const fields = [
     ['Source pages', pages, 'Number of provider responses used for this download.'],
     ['Workspace file', path, 'Location of the Parquet file inside the local app workspace. Use Export Parquet to save a copy.'],
+    ['Previous dataset', parent, 'The original version remains separate from this update.'],
     ['Dataset ID', id, 'Identifier Drift uses to reopen this exact saved dataset.'],
     ['Parquet checksum', checksum, 'SHA-256 fingerprint used to verify the Parquet file has not changed.'],
     ['Timestamp convention', contract, 'Rule Drift used to assign provider timestamps to trading dates.'],
