@@ -1,24 +1,16 @@
 # Drift
 
-Drift is a local-first project building toward pairs trading and relative-value
-research. Its initial research direction is to investigate relationships between
-energy stocks and their sector ETF, with reproducible market data as the foundation.
+Download daily market data from Massive, inspect coverage and charts, and export results from a local browser workspace. Use up to 20 stock or ETF tickers per request, or review options for a single underlying ticker.
 
-**Today:** Download, inspect and export market data locally. The separate XOM/XLE
-pilot also provides data normalization, audits and reproducibility tools.
-**Planned:** Research and evaluate pairs and relative-value strategies. Models,
-signals, portfolios and backtesting are not part of the current data-foundation
-scope.
+## Desktop preview
 
-Download daily raw or split-adjusted OHLCV bars for one supported US stock or ETF
-with a personal Massive key. Inspect coverage, chart closing prices and
-export Parquet. Reopen saved data locally without reconnecting.
+[Windows x64 ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-Windows-x64.zip) · [Apple Silicon Mac ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-macOS-arm64.zip) · [Release notes and checksums](https://github.com/ranasid17/drift-pairs-research/releases/tag/v0.1.0-beta.3)
 
-**The download UI passed owner UAT on December 19, 2026.** See the
-[acceptance receipt](docs/U12_RECEIPT.md), [five-minute demo](docs/U12_DEMO.md)
-and [known limitations](docs/UI_LIMITATIONS.md). Track the
-[UI milestone](https://github.com/ranasid17/drift-pairs-research/milestone/2)
-and [demo epic](https://github.com/ranasid17/drift-pairs-research/issues/43).
+1. Install and start Docker Desktop for [Windows](https://docs.docker.com/desktop/setup/install/windows-install/) or [Mac](https://docs.docker.com/desktop/setup/install/mac-install/).
+2. Stop any previous copy of Drift and extract the entire ZIP. Open the folder and double-click **Start Drift.bat** on Windows or **Start Drift.command** on Mac.
+3. When the browser opens, enter your own Massive key for new downloads. Reopen **Saved data** without connecting. When finished, disconnect and double-click **Stop Drift**.
+
+See the [five-minute demo](docs/U12_DEMO.md), [coverage and access limits](docs/UI_LIMITATIONS.md) and [options guide](docs/OPTIONS.md). Native checks for the preview are tracked for [Mac](https://github.com/ranasid17/drift-pairs-research/issues/126) and [Windows](https://github.com/ranasid17/drift-pairs-research/issues/95).
 
 The [foundation milestone](https://github.com/ranasid17/drift-pairs-research/milestone/1)
 covers the separate XOM/XLE pilot. Its [owner acceptance](https://github.com/ranasid17/drift-pairs-research/issues/1)
