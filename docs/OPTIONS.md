@@ -50,3 +50,61 @@ acquisition and audit work. This command only probes a single bar.
 
 Provider documentation covers [historical listings](https://massive.com/docs/rest/options/contracts/all-contracts)
 and [daily aggregates](https://massive.com/docs/rest/options/aggregates/custom-bars).
+
+## Daily downloads and audit
+
+The O04–O07 workflow uses the CLI and the same configured private storage
+root throughout. A plan covers the supplied chain snapshots only. Supply one
+snapshot per underlying, session and expiry of interest. Include both sides
+of an adjustment. Each command below uses the IDs printed by earlier steps.
+
+1. **O04, preview.** Verify the chain evidence and select listed contract days.
+   Review the returned tasks and estimates before starting a job.
+2. **O05, download.** Start a fresh job, then run it in bounded batches.
+   Save each completed request independently so interrupted work can resume.
+3. **O06, reconcile.** Check XLE terms across the December 2025 split using
+   the full source and destination chains, including strikes outside the filter.
+4. **O07, audit.** Replay the verified evidence offline, inspect the independent
+   verdicts and compare the audit hash across repeated runs.
+
+For example, use the December 4 and 5 chains for the December 19 XLE expiry.
+
+```sh
+drift-data options-plan --config configs/data_v1.toml --chain BEFORE_ID --chain AFTER_ID \
+  --right call --expiry-min 2025-12-19 --expiry-max 2025-12-19 \
+  --ticker O:XLE251219C00090000 --ticker O:XLE251219C00045000
+drift-data options-start --config configs/data_v1.toml --plan PLAN_ID
+drift-data options-run --config configs/data_v1.toml --job JOB_ID --online --limit 1
+drift-data options-run --config configs/data_v1.toml --job JOB_ID --online
+drift-data options-audit --config configs/data_v1.toml --job JOB_ID
+```
+
+Use --right call, put or both. Optional --strike-min and --strike-max apply
+to the reported strikes on each date. Expiry and strike bounds are inclusive.
+A ticker may exist on both dates with different economic history. Each matching
+listing contributes one task. The preview caps inputs at 64 chains, 48 unique
+tickers and 480 contract days. The storage estimate uses a planning allowance
+of 32 KiB per task. Actual filesystem use depends on page and journal sizes.
+
+The run limit counts tasks (default 20), each with at most two HTTP attempts.
+The first failed request stops the batch. Repeat options-run with the job ID to
+retry unfinished work after correcting the cause. Ctrl-C preserves completed
+checkpoints. To terminate a job use options-cancel --config configs/data_v1.toml
+--job JOB_ID. An in-flight request can finish and leave private evidence.
+Starting a new job refreshes all selected data. Add --reuse PRIOR_JOB_ID to
+options-start for incremental downloads. Reuse requires identical task details,
+including the dated chain snapshot, and verified stored pages.
+
+The audit returns daily bars, coverage and adjustment links. A complete empty
+response can satisfy coverage while pricing remains partial. Incomplete and
+denied requests block coverage. Pass --acquisition ID to options-audit to check
+session availability against a verified foundation daily acquisition. Omission
+leaves alignment unverified. Keep audit output private.
+
+The adjustment check covers standard XLE contracts crossing December 5, 2025.
+[OCC memo 57734](https://infomemo.theocc.com/infomemos?number=57734) supplies
+the two-for-one count, halved strike with cent rounding, premium multiplier of
+100 and 100-share deliverable. The check compares expiration, right, strike,
+exercise style and reported shares. Ambiguous mappings and unsupported terms
+block adjustment readiness. XOM is independent. The audit covers selected
+listings and the documented event only. Full release validation is O12.
