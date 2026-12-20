@@ -1,4 +1,14 @@
-# Drift local data downloads
+# Drift
+
+Drift is a local-first project building toward pairs trading and relative-value
+research. Its initial research direction is to investigate relationships between
+energy stocks and their sector ETF, with reproducible market data as the foundation.
+
+**Today:** Download, inspect and export market data locally. The separate XOM/XLE
+pilot also provides data normalization, audits and reproducibility tools.
+**Planned:** Research and evaluate pairs and relative-value strategies. Models,
+signals, portfolios and backtesting are not part of the current data-foundation
+scope.
 
 Download daily raw or split-adjusted OHLCV bars for one supported US stock or ETF
 with a personal Massive key. Inspect coverage, chart closing prices and
@@ -7,11 +17,11 @@ export Parquet. Reopen saved data locally without reconnecting.
 **The download UI passed owner UAT on December 19, 2026.** See the
 [acceptance receipt](docs/U12_RECEIPT.md), [five-minute demo](docs/U12_DEMO.md)
 and [known limitations](docs/UI_LIMITATIONS.md). Track the
-[UI milestone](https://github.com/ranasid17/drift-quant/milestone/2)
-and [demo epic](https://github.com/ranasid17/drift-quant/issues/43).
+[UI milestone](https://github.com/ranasid17/drift-pairs-research/milestone/2)
+and [demo epic](https://github.com/ranasid17/drift-pairs-research/issues/43).
 
-The [foundation milestone](https://github.com/ranasid17/drift-quant/milestone/1)
-covers the separate XOM/XLE pilot. Its [owner acceptance](https://github.com/ranasid17/drift-quant/issues/1)
+The [foundation milestone](https://github.com/ranasid17/drift-pairs-research/milestone/1)
+covers the separate XOM/XLE pilot. Its [owner acceptance](https://github.com/ranasid17/drift-pairs-research/issues/1)
 applies to daily data for December 9, 2024 through December 8, 2026.
 New UI downloads carry no pilot acceptance. See the
 [foundation plan](docs/DRIFT_DATA_FOUNDATION_PLAN.md) and [contracts](docs/CONTRACTS.md).
@@ -192,5 +202,5 @@ required; an image definition alone does not establish Docker acceptance.
 
 See the [D12 handoff](docs/D12_FOUNDATION_HANDOFF.md) for the native verifier,
 the [pilot resolution](docs/PILOT_ACCEPTANCE_RESOLUTION.md) for the scope of
-the evidence, and the [closed tracker](https://github.com/ranasid17/drift-quant/issues/1)
+the evidence, and the [closed tracker](https://github.com/ranasid17/drift-pairs-research/issues/1)
 for the final owner decision. The original audit flags remain available.
