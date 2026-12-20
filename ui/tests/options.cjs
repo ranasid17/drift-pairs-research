@@ -1,6 +1,6 @@
 // Exercise the browser against an isolated synthetic provider.
 const assert = require('node:assert/strict');
-const {spawn} = require('node:child_process');
+const {spawn, execFileSync} = require('node:child_process');
 const {once} = require('node:events');
 const {mkdtempSync} = require('node:fs');
 const {tmpdir} = require('node:os');
@@ -54,6 +54,14 @@ async function run() {
     await field('opt-strikes').getByText('No bar').press('Enter');
     assert.match(await field('opt-history').innerText(), /no bar returned/);
     assert.equal(await field('opt-chart').isVisible(), true);
+    const [download] = await Promise.all([page.waitForEvent('download'), field('opt-export').press('Enter')]);
+    assert.match(download.suggestedFilename(), /^drift-options-[a-f0-9]{32}\.zip$/);
+    const moved = join(workspace, 'moved.zip');
+    await download.saveAs(moved);
+    const verified = JSON.parse(execFileSync(process.env.PYTHON || 'python',
+      ['-m', 'drift_data', 'options-verify', '--bundle', moved]));
+    assert.equal(verified.rows.option_coverage, 8);
+    assert.equal(verified.rows.option_daily_bars, 6);
     await page.reload();
     await field('opt-explorer').waitFor();
     await page.setViewportSize({width: 360, height: 800});

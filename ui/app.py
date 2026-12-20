@@ -177,6 +177,14 @@ class Application:
                 return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
             except (DownloadError, OSError):
                 return self.error(start, '409 Conflict', 'ARTIFACT_INVALID', 'Could not remove dataset.')
+        bundle = re.fullmatch(r'/api/v1/options/([a-f0-9]{32})/parquet', path)
+        if method == 'GET' and bundle and not env.get('QUERY_STRING'):
+            data = options.export(self, bundle[1])
+            filename = f'drift-options-{bundle[1]}.zip'
+            start('200 OK', [('Content-Type', 'application/zip'), ('Content-Length', str(len(data))),
+                             ('Content-Disposition', f'attachment; filename="{filename}"'),
+                             ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
+            return [data]
         if path.startswith('/api/v1/options/'):
             result = options.handle(self, env, session_id, path.removeprefix('/api/v1/options/'))
             return self.response(start, '200 OK', result)

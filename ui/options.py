@@ -120,8 +120,21 @@ def perform(root, action, data, access):
     raise ValueError()
 
 
+def workspace(app):
+    return app.workspace / 'fixture-options' if app.fixture else app.workspace
+
+
+def export(app, job):
+    from drift_data.option_export import export_bundle
+    try:
+        return export_bundle(workspace(app), job)
+    except (StorageError, ProviderError, ValueError, OSError, KeyError, TypeError, ArithmeticError):
+        raise InputError('EXPORT_FAILED', 'Finish the options job and verify its saved data before exporting.',
+                         '409 Conflict') from None
+
+
 def handle(app, env, session_id, action):
-    root = app.workspace / 'fixture-options' if app.fixture else app.workspace
+    root = workspace(app)
     try:
         if env['REQUEST_METHOD'] == 'GET':
             if action == 'library':

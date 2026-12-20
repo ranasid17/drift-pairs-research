@@ -114,7 +114,21 @@ def main(argv=None):
         command.add_argument("--config", required=True)
     for command in (run, cancel, audit):
         command.add_argument("--job", required=True)
+    verify_options = commands.add_parser("options-verify", help="Verify a local options ZIP offline.")
+    verify_options.add_argument("--bundle", required=True)
     args = parser.parse_args(argv)
+    if args.command == "options-verify":
+        from drift_data.option_export import open_bundle, MAX_BYTES
+        from drift_data.storage.store import StorageError
+        try:
+            with open(args.bundle, "rb") as stream:
+                manifest, tables = open_bundle(stream.read(MAX_BYTES + 1))
+        except (OSError, StorageError, ValueError, TypeError, OverflowError, IndexError):
+            print("invalid_options_bundle", file=sys.stderr)
+            return int(ExitCode.INTEGRITY)
+        print(json.dumps({"job": manifest["audit"]["job"], "manifest_hash": manifest["manifest_hash"],
+                          "rows": {name: len(rows) for name, rows in tables.items()}}, sort_keys=True))
+        return int(ExitCode.OK)
     if args.command == "options" and args.show_listings and (args.online or args.contract):
         parser.error("--show-listings requires a chain --snapshot")
     if args.command == 'replay':
