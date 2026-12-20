@@ -312,6 +312,8 @@
       const item = await api(id);
       if (current !== revision) return;
       history = item.history;
+      $('opt-export').hidden = item.status !== 'complete';
+      $('opt-export').href = '/api/v1/options/' + id + '/parquet';
       $('library-catalog').open = false;
       $('opt-title').textContent = item.symbols.join(', ') + ' · Option chain';
       $('opt-coverage').textContent = item.bars + ' bars across ' + item.total +

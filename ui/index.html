@@ -280,7 +280,8 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p id="library-status" role="status">Loading saved downloads…</p><button id="library-more" class="secondary" hidden>More datasets</button></details>
 <p role="alert" id="opt-library-error" class="problem"></p>
 <div id="opt-explorer" hidden>
-<div class="line"><h3 id="opt-title" tabindex="-1"></h3><button class="secondary" id="opt-underlying">Find underlying history</button></div>
+<div class="line"><h3 id="opt-title" tabindex="-1"></h3><div class="actions"><a class="button-link secondary" id="opt-export" hidden>Export Parquet ZIP</a>
+<button class="secondary" id="opt-underlying">Find underlying history</button></div></div>
 <p id="opt-coverage"></p>
 <div class="controls"><label>Session<select id="opt-session"></select></label><label>Expiration<select id="opt-term"></select></label></div>
 <div class="scroll"><table id="opt-table" aria-label="Option chain"><thead><tr><th>Call close</th><th>Call volume</th><th>Strike</th><th>Put close</th><th>Put volume</th></tr></thead><tbody id="opt-strikes"></tbody></table></div>

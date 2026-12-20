@@ -1,4 +1,10 @@
 from datetime import date, datetime
+from decimal import Decimal
+from io import BytesIO
+from zipfile import ZipFile
+
+import pyarrow as pa
+import pyarrow.parquet as pq
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -8,6 +14,7 @@ from unittest.mock import Mock, patch
 from drift_data.option_audit import audit
 from drift_data.option_download import cancel, run, start
 from drift_data.option_plan import save_plan
+from drift_data.option_export import export_bundle, open_bundle
 from drift_data.options import Selection, acquire
 from drift_data.provider.aggregate_contract import NY
 from drift_data.provider.auth import Credential
@@ -76,6 +83,45 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(start(self.root, plan["plan"], reuse=job)["completed"], 2)
         self.assertEqual(start(self.root, plan["plan"])["completed"], 0)
         self.assertEqual(self.adapter.send.call_count, 4)
+
+    def test_portable_export_preserves_terms_and_split_outside_price_filter(self):
+        old, new = contract(90.0), contract(45)
+        unrelated = contract(91)
+        chains = [self.chain(BEFORE, old), self.chain(AFTER, new, unrelated)]
+        plan = save_plan(self.root, chains, strike_min="90")
+        job = start(self.root, plan["plan"])["job"]
+        with self.assertRaises(ContractError):
+            export_bundle(self.root, job)
+        self.adapter.send.side_effect = [price(old, BEFORE), response([], ticker=unrelated["ticker"], adjusted=False)]
+        run(self.root, job, **self.options)
+        bundle = export_bundle(self.root, job)
+        self.assertEqual(bundle, export_bundle(self.root, job))
+        moved = self.root.parent / (self.root.name + "-moved.zip")
+        self.addCleanup(moved.unlink, missing_ok=True)
+        moved.write_bytes(bundle)
+        with patch("drift_data.option_export.Store", side_effect=AssertionError):
+            manifest, tables = open_bundle(moved.read_bytes())
+        self.assertEqual(manifest["audit"]["audit_hash"], audit(self.config, job)["audit_hash"])
+        self.assertEqual(len(tables["option_listings"]), 3)
+        self.assertEqual(len(tables["option_adjustments"]), 1)
+        self.assertEqual(len(tables["option_daily_bars"]), 1)
+        self.assertEqual(len(tables["option_coverage"]), 2)
+        with ZipFile(moved) as archive:
+            bars = pq.ParquetFile(BytesIO(archive.read("daily_bars.parquet"))).read()
+            self.assertEqual(bars.schema.field("close").type, pa.decimal128(28, 12))
+            self.assertEqual(bars.schema.field("session").type, pa.date32())
+            self.assertEqual(bars.column("vwap")[0].as_py(), Decimal("1.5"))
+            damaged = BytesIO()
+            with ZipFile(damaged, "w") as output:
+                for name in archive.namelist():
+                    output.writestr(name, b"changed" if name == "coverage.parquet" else archive.read(name))
+        for data in [bundle[:-32], damaged.getvalue()]:
+            with self.assertRaises(ContractError):
+                open_bundle(data)
+        with patch("drift_data.option_export.encode", side_effect=OSError):
+            with self.assertRaises(OSError):
+                export_bundle(self.root, job)
+        self.assertEqual(export_bundle(self.root, job), bundle)
 
     def test_filters_denial_retry_and_control(self):
         row = contract(110, "XOM", "put")

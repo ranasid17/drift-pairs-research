@@ -139,3 +139,70 @@ at 90. Expect four contracts and eight contract days. The fixture omits
 the December 3 put bars. Verify the missing prices after reopening offline.
 The automated version uses Chrome and playwright-core with
 `node ui/tests/options.cjs` and the installed Drift interpreter in PYTHON.
+
+## O11 · Export and recover offline
+
+Open a completed job in Saved data and choose **Export Parquet ZIP**. Drift
+rechecks the stored pages and coverage, assembles the ZIP in memory and
+reads it back before sending it. Interrupted downloads can be retried from
+the same saved job. Resume incomplete jobs first. An empty but successful
+provider response can be exported with its coverage record.
+
+Move the ZIP to another directory or machine with Drift installed. Verify it
+without a key or the source workspace using the installed command below.
+
+```sh
+drift-data options-verify --bundle /path/to/drift-options-JOB_ID.zip
+```
+
+Exit zero reports the job, manifest hash and table sizes. Preserve the
+original manifest hash to compare copies. A failed integrity check exits
+nonzero. Download another copy from the verified workspace if necessary.
+The archive holds the normalized data. Keep the original workspace for
+resuming acquisition, raw page replay and browsing in Saved data.
+
+| Member | Contents |
+| --- | --- |
+| contracts.parquet | Terms per discovery snapshot and contract ID, including any linked split destination outside the bar filter |
+| listings.parquet | Session and ticker for each included contract observation |
+| daily_bars.parquet | Observed unadjusted OHLCV, vendor timestamp, optional VWAP and trade count |
+| coverage.parquet | One outcome per planned session and ticker, including empty responses |
+| adjustments.parquet | Reviewed before and after contract references, effective date, strike and contract factors, multiplier and deliverable |
+| manifest.json | Format version, job, selection, source snapshot IDs, audit verdicts, file hashes and counts |
+
+Dates use Arrow date32, prices and strikes use decimal128(28,12), and counts
+and millisecond timestamps use int64. Additional deliverables use JSON text.
+The original strike and share strings preserve contract identity across
+decimal conversions. Join each task in the manifest to its contract using
+chain snapshot ID and contract ID. Join coverage by session and ticker.
+Observed coverage supplies the daily snapshot ID for the matching bar.
+A listing and a daily bar come from separate provider snapshots.
+
+## O12 · Release acceptance roadmap
+
+1. Use a fresh private workspace. Download raw XOM and XLE daily history for
+   December 1–12, 2025. Discover both December 5 and 19 expiries on each
+   session through expiry. Request the December 5 active chain again on
+   December 8 with the single-session CLI to verify expiration.
+2. Select up to 48 distinct tickers, covering calls and puts on both names
+   and expiries. Use the December 19 XLE 90 and 45 strikes on December 4–5
+   for the split. The CLI plan accepts repeated --ticker arguments for this
+   discontinuous selection. Stop after one completed request, reopen and
+   resume the same job. Check that its first snapshot is reused.
+3. Reopen completed jobs offline, export twice, compare the bytes and
+   verify the moved copies. Confirm a missing bar stays missing. Run the
+   offline foundation suite, UI suite and the browser check above.
+4. Run the offline check from the repository root with the installed
+   package. Repeat --stock for the two underlying dataset IDs, --chain
+   for all 32 snapshot IDs including the two expiry checks, and --job for
+   each sampled options job. Use the service workspace as the data root.
+
+```sh
+python -m scripts.verify_options_release --workspace PRIVATE_ROOT \
+  --stock XOM_ID --stock XLE_ID --chain SNAPSHOT_ID --job JOB_ID
+```
+
+The checker verifies the selected evidence and reports an evidence ID.
+Fresh acquisition, interruption and browser behavior require separate
+run evidence. Only the owner can record release acceptance. Keep private
+paths, downloaded files, credentials and provider responses out of GitHub.
