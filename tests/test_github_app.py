@@ -50,9 +50,60 @@ class GitHubAppTests(unittest.TestCase):
                 app.private_file(link)
 
     def test_excess_or_missing_permissions_rejected(self):
-        for permissions in [dict(app.PERMISSIONS, administration="write"), dict(app.PERMISSIONS, contents="write"), {"contents": "read"}]:
+        for permissions in [dict(app.PERMISSIONS, administration="write"), {"contents": "read"}]:
             with self.subTest(permissions=permissions), self.assertRaises(app.AppError):
                 app.check_permissions(permissions)
+        app.check_permissions(dict(app.PERMISSIONS, contents="write"))
+        with self.assertRaises(app.AppError):
+            app.check_permissions(app.PERMISSIONS, dict(app.PERMISSIONS, contents="write"))
+
+    def test_commit_uses_staged_content_and_expected_head(self):
+        head = "a" * 40
+        raw = b":100644 100644 1111111 2222222 M\0README.md\0:100644 000000 1111111 0000000 D\0old.txt\0"
+        reply = {"data": {"createCommitOnBranch": {"commit": {"oid": "b" * 40, "url": "https://github.com/commit", "signature": {"isValid": True}}}}}
+        with patch.object(app, "git", side_effect=[(head + "\n").encode(), raw, b"staged content"]), patch.object(app, "api", return_value=reply) as api:
+            app.create_commit("codex/example", "Update docs", False, "SYNTHETIC")
+        payload = api.call_args.args[3]["variables"]["input"]
+        self.assertEqual(payload["expectedHeadOid"], head)
+        self.assertEqual(payload["fileChanges"]["additions"], [{"path": "README.md", "contents": base64.b64encode(b"staged content").decode()}])
+        self.assertEqual(payload["fileChanges"]["deletions"], [{"path": "old.txt"}])
+
+    def test_commit_rejects_branch_workflows_modes_and_graphql_errors(self):
+        with patch.object(app, "api") as api, self.assertRaises(app.AppError):
+            app.create_commit("main", "message", False, "SYNTHETIC")
+        api.assert_not_called()
+        for raw in [b":100644 100644 111 222 M\0.github/workflows/ci.yml\0", b":100644 100755 111 222 M\0script.sh\0"]:
+            with patch.object(app, "git", return_value=raw), self.assertRaises(app.AppError):
+                app.staged_changes()
+        with patch.object(app, "git", side_effect=[b"a" * 40, b":000000 100644 000 111 A\0file\0", b"content"]), patch.object(app, "api", return_value={"errors": [{}]}), self.assertRaises(app.AppError):
+            app.create_commit("codex/example", "message", False, "SYNTHETIC")
+
+    def test_commit_branch_creation_uses_local_head(self):
+        head = "a" * 40
+        reply = {"data": {"createCommitOnBranch": {"commit": {"oid": "b" * 40, "signature": {"isValid": True}}}}}
+        with patch.object(app, "git", side_effect=[head.encode(), b":000000 100644 000 111 A\0file\0", b"content"]), patch.object(app, "api", side_effect=[{}, reply]) as api:
+            app.create_commit("codex/new", "message", True, "SYNTHETIC")
+        self.assertEqual(api.call_args_list[0].args[3], {"ref": "refs/heads/codex/new", "sha": head})
+
+    def test_reads_index_not_unstaged_worktree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def run(*args):
+                subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True)
+            run("init", "-q")
+            run("config", "user.name", "Test")
+            run("config", "user.email", "test@example.invalid")
+            path = Path(directory) / "file.txt"
+            path.write_text("base")
+            run("add", "file.txt")
+            run("-c", "commit.gpgsign=false", "commit", "-qm", "base")
+            path.write_text("staged")
+            run("add", "file.txt")
+            path.write_text("unstaged")
+            def in_repo(*args):
+                return subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True).stdout
+            with patch.object(app, "git", side_effect=in_repo):
+                changes = app.staged_changes()
+            self.assertEqual(base64.b64decode(changes["additions"][0]["contents"]), b"staged")
 
     def test_token_request_is_explicitly_repository_and_permission_scoped(self):
         replies = [{"token": "SYNTHETIC", "permissions": app.PERMISSIONS}, {"total_count": 1, "repositories": [{"id": app.REPOSITORY_ID}]}]

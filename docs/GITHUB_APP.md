@@ -1,16 +1,17 @@
-# Bot-authored pull requests
+# Bot-authored commits and pull requests
 
 The `rana-codex-agent` GitHub App opens and maintains PRs under its bot identity.
-ranasid17 reviews and merges them. Git commits and pushes continue through the
-existing signed-commit setup; the app receives no write access to repository
-contents, workflows, checks, administration or merge-rule bypass.
+ranasid17 reviews and merges them. The app can create GitHub-signed commits on
+feature branches after Contents write is granted. It has no workflow, checks or
+administration permission and no merge-rule bypass. Retain the existing signed
+Git setup for workflows that still use it.
 
 ## One-time GitHub registration
 
 Register a private app owned by ranasid17 with webhooks disabled and no OAuth,
 device flow, redirect URI, setup URL, organization or account permissions.
-Grant only repository Contents read, Issues write, Pull requests write, and
-mandatory Metadata read. Install on selected repositories: drift-quant only.
+Grant only repository Contents read and write, Issues write, Pull requests write, and
+mandatory Metadata read. Install on selected repositories: drift-pairs-research only.
 Download a private key from the app settings and note the App ID.
 
 The helper requires Python 3.15, GitHub CLI and OpenSSL. No new Python packages,
@@ -34,7 +35,28 @@ commit, upload or paste the PEM or an installation token into a PR, issue or cha
 
 ## Publish as the bot
 
-Push the signed branch with the normal Git setup, then:
+For an existing installation, change Contents to **Read and write** in the
+app's Permissions & events settings and accept the new permissions for the
+installation. PR and issue commands continue to request Contents read only;
+commit commands request Contents write. Run `status` to check authentication.
+
+Stage only the files intended for this commit and inspect `git diff --cached`.
+The local HEAD must exist on GitHub and equal the target branch head. Create a
+new remote feature branch and commit the staged changes with:
+
+```sh
+python scripts/github_app.py commit --create --branch codex/example --message 'Describe change'
+```
+
+For an existing remote feature branch, omit `--create`. The command uses the
+index, not unstaged changes; only `codex/` branches and regular non-executable
+files are supported. Workflow files and mode changes are excluded. The command
+prints the commit URL, SHA and GitHub signature validity. It does not move the
+local branch or clear the index: fetch the branch and reconcile the local
+checkout deliberately before further work. A failed or interrupted request can
+leave a branch or commit on GitHub; inspect the remote before retrying.
+
+Then open the draft PR:
 
 ```sh
 python scripts/github_app.py gh pr create --base main --head codex/example --title 'Concrete change' --body-file /private/tmp/pr-description.md --draft

@@ -8,7 +8,8 @@
 - Read docs/GITHUB_APP.md for setup and operational boundaries. If the bot has not
   been configured or authentication fails, report that limitation; do not silently
   fall back to creating the PR under ranasid17's identity. Do not approve or merge
-  as the bot. Keep the existing signed git push setup and technical merge gates.
+  as the bot. Use the app's verified-commit workflow on feature branches; retain
+  the existing signed git push setup and technical merge gates.
 - Keep app keys/configuration outside the repository. Never print/persist tokens
   or paste private keys into comments/chat. Use the owner CLI only for project-board
   and authorized administrative operations unsupported by the scoped app.

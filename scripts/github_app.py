@@ -1,8 +1,9 @@
-"""Repository-scoped PR publication as a GitHub App; never change gh's login."""
+"""Repository-scoped GitHub App publication; never change gh's login."""
 import argparse
 import base64
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -11,7 +12,8 @@ import time
 import urllib.error
 import urllib.request
 
-REPOSITORY = "ranasid17/drift-quant"
+REPOSITORY = "ranasid17/drift-pairs-research"
+LEGACY_REPOSITORY = "ranasid17/drift-quant"
 REPOSITORY_ID = 1473827916
 PERMISSIONS = {"contents": "read", "issues": "write", "pull_requests": "write", "metadata": "read"}
 ROOT = Path.home() / ".config/drift/github-app"
@@ -70,10 +72,11 @@ def api(method, path, credential, body=None):
         raise AppError("GitHub request failed; no credentials or response body were logged.") from None
 
 
-def check_permissions(permissions):
-    if any(key not in PERMISSIONS or value != PERMISSIONS[key] for key, value in permissions.items()):
-        raise AppError("App permissions exceed the approved PR-only setup.")
-    if any(permissions.get(key) != value for key, value in PERMISSIONS.items() if key != "metadata"):
+def check_permissions(permissions, required=PERMISSIONS):
+    allowed = dict(PERMISSIONS, contents="write")
+    if any(key not in allowed or (value != allowed[key] and not (key == "contents" and value == "read")) for key, value in permissions.items()):
+        raise AppError("App permissions exceed the approved setup.")
+    if any(permissions.get(key) != value and not (key == "contents" and value == "read" and permissions.get(key) == "write") for key, value in required.items() if key != "metadata"):
         raise AppError("App lacks the required repository permissions.")
 
 
@@ -90,14 +93,16 @@ def installation(issuer, key):
     return credential, app, installed
 
 
-def mint(credential, installation_id):
+def mint(credential, installation_id, permissions=PERMISSIONS):
     response = api("POST", f"/app/installations/{int(installation_id)}/access_tokens", credential,
-                   {"repository_ids": [REPOSITORY_ID], "permissions": PERMISSIONS})
+                   {"repository_ids": [REPOSITORY_ID], "permissions": permissions})
     token = response.get("token")
     if not isinstance(token, str) or not token:
         raise AppError("GitHub did not return an installation token.")
     try:
-        check_permissions(response.get("permissions", {}))
+        check_permissions(response.get("permissions", {}), permissions)
+        if response.get("permissions", {}).get("contents") != permissions["contents"]:
+            raise AppError("Token contents permission is not the requested scope.")
         repos = api("GET", "/installation/repositories", token)
         if repos.get("total_count") != 1 or [r.get("id") for r in repos.get("repositories", [])] != [REPOSITORY_ID]:
             raise AppError("Installation token is not limited to Drift.")
@@ -141,7 +146,7 @@ def load_config():
         raise AppError("App directory must be owner-only and must not be a symlink.")
     private_file(ROOT / "config.json")
     config = json.loads((ROOT / "config.json").read_text())
-    if config.get("repository") != REPOSITORY:
+    if config.get("repository") not in {REPOSITORY, LEGACY_REPOSITORY}:
         raise AppError("App configuration repository does not match Drift.")
     return config
 
@@ -158,6 +163,74 @@ def run_gh(arguments, token):
     return subprocess.run(["gh", *arguments, "--repo", REPOSITORY], env=environment, check=False).returncode
 
 
+def git(*arguments):
+    result = subprocess.run(["git", *arguments], capture_output=True, check=True, timeout=30)
+    return result.stdout
+
+
+def staged_changes():
+    # Compare the index with HEAD, not the working tree; never stage files implicitly.
+    entries = git("diff", "--cached", "--raw", "-z", "--no-renames", "--no-ext-diff", "HEAD", "--").split(b"\0")
+    additions, deletions = [], []
+    for i in range(0, len(entries) - 1, 2):
+        header, path_bytes = entries[i:i + 2]
+        fields = header.decode("ascii").split()
+        if len(fields) != 5 or fields[4] not in {"A", "M", "D"}:
+            raise AppError("Unsupported staged change.")
+        path = path_bytes.decode("utf-8")
+        if not path or path.startswith(".github/workflows/"):
+            raise AppError("Workflow files are outside the app's scope.")
+        if fields[4] == "D":
+            deletions.append({"path": path})
+        else:
+            if fields[1] != "100644" or (fields[4] == "M" and fields[0] != ":100644"):
+                raise AppError("Only regular non-executable files can be added or modified.")
+            content = git("cat-file", "blob", ":" + path)
+            if len(content) > 1_000_000:
+                raise AppError("Staged file exceeds the size limit.")
+            additions.append({"path": path, "contents": base64.b64encode(content).decode("ascii")})
+    if not additions and not deletions:
+        raise AppError("There are no staged changes.")
+    changes = {}
+    if additions:
+        changes["additions"] = additions
+    if deletions:
+        changes["deletions"] = deletions
+    if len(json.dumps(changes)) > 5_000_000:
+        raise AppError("Staged changes exceed the size limit.")
+    return changes
+
+
+def create_commit(branch, message, create, token):
+    if not re.fullmatch(r"codex/[A-Za-z0-9][A-Za-z0-9._/-]*", branch) or ".." in branch or "//" in branch or branch.endswith(("/", ".", ".lock")):
+        raise AppError("Use a valid codex/ feature branch.")
+    if not message.strip() or "\n" in message or len(message) > 200:
+        raise AppError("Use a single-line commit message of at most 200 characters.")
+    head = git("rev-parse", "--verify", "HEAD").decode("ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise AppError("Invalid local HEAD.")
+    changes = staged_changes()
+    if create:
+        api("POST", f"/repos/{REPOSITORY}/git/refs", token,
+            {"ref": "refs/heads/" + branch, "sha": head})
+    query = """mutation($input: CreateCommitOnBranchInput!) {
+      createCommitOnBranch(input: $input) { commit { oid url signature { isValid } } }
+    }"""
+    response = api("POST", "/graphql", token, {"query": query, "variables": {"input": {
+        "branch": {"repositoryNameWithOwner": REPOSITORY, "branchName": branch},
+        "expectedHeadOid": head, "message": {"headline": message}, "fileChanges": changes}}})
+    if response.get("errors"):
+        raise AppError("GitHub rejected the commit; check the branch head and permissions.")
+    commit = response.get("data", {}).get("createCommitOnBranch", {}).get("commit", {})
+    oid = commit.get("oid")
+    if not isinstance(oid, str) or not re.fullmatch(r"[0-9a-f]{40}", oid):
+        raise AppError("Commit result is incomplete; inspect the branch before retrying.")
+    print(json.dumps({"branch": branch, "oid": oid, "url": commit.get("url"),
+                      "verified": (commit.get("signature") or {}).get("isValid") is True}))
+    if (commit.get("signature") or {}).get("isValid") is not True:
+        raise AppError("Commit was created but its signature was not verified; inspect it before retrying.")
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -166,6 +239,10 @@ def main():
     configure.add_argument("--app-id", required=True)
     configure.add_argument("--private-key", required=True, type=Path)
     commands.add_parser("status")
+    commit = commands.add_parser("commit")
+    commit.add_argument("--branch", required=True)
+    commit.add_argument("--message", required=True)
+    commit.add_argument("--create", action="store_true")
     gh = commands.add_parser("gh")
     gh.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -177,15 +254,21 @@ def main():
         credential, app, installed = installation(config["issuer"], ROOT / "private-key.pem")
         if installed["id"] != config["installation_id"] or app["slug"] != config["slug"]:
             raise AppError("App identity or installation changed; refusing to continue.")
-        token = mint(credential, installed["id"])
+        permissions = dict(PERMISSIONS, contents="write") if args.command == "commit" else PERMISSIONS
+        if args.command == "commit":
+            check_permissions(installed.get("permissions", {}), permissions)
+        token = mint(credential, installed["id"], permissions) if args.command == "commit" else mint(credential, installed["id"])
         try:
             if args.command == "status":
                 print(json.dumps({"author": app["slug"] + "[bot]", "repository": REPOSITORY, "authenticated": True}))
                 return 0
+            if args.command == "commit":
+                create_commit(args.branch, args.message, args.create, token)
+                return 0
             return run_gh(args.arguments, token)
         finally:
             api("DELETE", "/installation/token", token)
-    except (AppError, OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError):
+    except (AppError, OSError, ValueError, KeyError, TypeError, AttributeError, UnicodeError, subprocess.SubprocessError):
         # Do not interpolate exception text: it can contain paths or provider data.
         print("GitHub App operation failed. Verify setup, owner-only key files, scoped permissions and allowed commands; no credentials were logged.", file=sys.stderr)
         return 2
