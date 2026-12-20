@@ -95,6 +95,25 @@ def main(argv=None):
     mode = options.add_mutually_exclusive_group(required=True)
     mode.add_argument("--online", action="store_true")
     mode.add_argument("--snapshot", help="Verify a published snapshot offline.")
+    plan = commands.add_parser("options-plan", help="Preview daily requests from saved chains.")
+    plan.add_argument("--chain", action="append", required=True)
+    plan.add_argument("--ticker", action="append", default=[])
+    plan.add_argument("--right", choices=["call", "put", "both"], default="both")
+    for key in ("strike-min", "strike-max", "expiry-min", "expiry-max"):
+        plan.add_argument("--" + key)
+    start = commands.add_parser("options-start", help="Create a fresh paused job offline.")
+    start.add_argument("--plan", required=True)
+    start.add_argument("--reuse", help="Reuse verified matches from this earlier job.")
+    run = commands.add_parser("options-run", help="Run or resume a bounded batch.")
+    run.add_argument("--online", action="store_true", required=True)
+    run.add_argument("--limit", type=int, default=20)
+    cancel = commands.add_parser("options-cancel", help="Stop a job at a request boundary.")
+    audit = commands.add_parser("options-audit", help="Rebuild coverage and daily tables offline.")
+    audit.add_argument("--acquisition", help="Underlying daily acquisition for session alignment.")
+    for command in (plan, start, run, cancel, audit):
+        command.add_argument("--config", required=True)
+    for command in (run, cancel, audit):
+        command.add_argument("--job", required=True)
     args = parser.parse_args(argv)
     if args.command == "options" and args.show_listings and (args.online or args.contract):
         parser.error("--show-listings requires a chain --snapshot")
@@ -114,6 +133,34 @@ def main(argv=None):
     except ConfigError as error:
         print(str(error), file=sys.stderr)
         return int(ExitCode.CONTRACT)
+    if args.command.startswith("options-"):
+        from drift_data.option_plan import save_plan
+        from drift_data.option_download import start, run, cancel
+        from drift_data.option_audit import audit
+        from drift_data.provider.errors import ProviderError
+        from drift_data.storage.store import StorageError
+        try:
+            if args.command == "options-plan":
+                result = save_plan(config.data_root, args.chain, right=args.right, tickers=args.ticker,
+                                   strike_min=args.strike_min, strike_max=args.strike_max,
+                                   expiry_min=args.expiry_min, expiry_max=args.expiry_max)
+            elif args.command == "options-start":
+                result = start(config.data_root, args.plan, reuse=args.reuse)
+            elif args.command == "options-run":
+                result = run(config.data_root, args.job, online=args.online, limit=args.limit)
+            elif args.command == "options-cancel":
+                result = cancel(config.data_root, args.job)
+            else:
+                result = audit(config, args.job, acquisition=args.acquisition)
+        except KeyboardInterrupt:
+            print("Interrupted. Completed option requests are saved.", file=sys.stderr)
+            return 130
+        except ProviderError as error:
+            result = {"status": error.code.value}
+        except (ValueError, StorageError, OSError, sqlite3.Error, ArithmeticError, KeyError, TypeError):
+            result = {"status": "invalid_selection_or_evidence"}
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result.get("status") in (None, "paused", "complete", "cancelled") else 1
     if args.command == "options":
         from drift_data.options import Selection, acquire, inspect
         from drift_data.provider.errors import ProviderError
