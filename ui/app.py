@@ -18,7 +18,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from ui.jobs import JobError, JobWorker
-from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for
+from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for, plan_download
 from ui.connection import FixtureAdapter
 from ui.download_store import read_download, DownloadError, UnpublishedDownload, coverage_runs
 from ui import library
@@ -259,7 +259,7 @@ class Application:
                     raise ValueError()
                 return dict(pairs)
             data = json.loads(env['wsgi.input'].read(size), object_pairs_hook=unique_fields)
-            optional = {'adjusted'} if 'start' in fields else set()
+            optional = {'adjusted', 'parent_id'} if 'start' in fields else set()
             if not isinstance(data, dict) or not fields <= data.keys() <= fields | optional:
                 raise ValueError()
         except (ValueError, RecursionError):
@@ -280,7 +280,14 @@ class Application:
                 credential = connection.credential
                 if not credential:
                     raise InputError('CREDENTIAL_REQUIRED', 'Connect first.', '409 Conflict')
-                ticker, request = request_for(data)
+                if 'start' in fields:
+                    requests, note = plan_download(self.workspace, data)
+                    if note or len(requests) > 1:
+                        return self.response(start, '200 OK', connection.plan(requests, note, self.clock()))
+                    request = requests[0]
+                    ticker = request.ticker
+                else:
+                    ticker, request = request_for(data)
             cached = connection.instrument
             connection.busy = True
         try:
@@ -317,6 +324,8 @@ class Application:
                 return self.response(start, '200 OK', result)
             if item and method == 'GET' and item[2] is None:
                 result = self.jobs.status(item[1])
+                if 'batch' in result:
+                    return self.response(start, '200 OK', result)
                 if result['state'] == 'completed':
                     try:
                         manifest = read_download(self.workspace, result['dataset_id'])

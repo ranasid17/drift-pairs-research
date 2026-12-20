@@ -38,8 +38,11 @@ class DailyRequest:
     start: date
     end: date
     adjusted: bool = False
+    parent_id: str | None = None
 
     def __post_init__(self):
+        if self.parent_id is not None and not re.fullmatch('[0-9a-f]{64}', self.parent_id):
+            raise AdapterError(AdapterCode.INVALID_REQUEST)
         if type(self.adjusted) is not bool:
             raise AdapterError(AdapterCode.INVALID_REQUEST)
         if not isinstance(self.ticker, str):

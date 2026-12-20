@@ -1,5 +1,5 @@
 """Session-only reference checks and frozen daily previews."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 import json
 import math
@@ -19,6 +19,7 @@ from drift_data.provider.http import Response
 from drift_data.provider.transport import Policy
 from drift_data.storage.store import StorageError, Store
 from .jobs import JobError
+from .download_store import scheduled_sessions, read_download, DownloadError
 from .provider_adapter import AdapterError, AdapterCode, DailyProvider, DailyRequest
 
 EASTERN = ZoneInfo('America/New_York')
@@ -63,6 +64,35 @@ def request_for(data):
         return ticker, DailyRequest(ticker, start, end, adjusted)
     except AdapterError:
         raise InputError('RANGE_TOO_LONG', 'Choose a range of five calendar years or less.') from None
+
+
+def plan_download(root, data):
+    symbols = data['ticker']
+    if not isinstance(symbols, str):
+        raise InputError('INVALID_TICKER', 'Enter ticker symbols.')
+    tickers = list(dict.fromkeys(t.strip().upper() for t in symbols.split(',')))
+    if len(tickers) > 20:
+        raise InputError('INVALID_TICKER', 'Enter at most 20 distinct tickers.')
+    requests = tuple(request_for(dict(data, ticker=t))[1] for t in tickers)
+    if 'parent_id' not in data:
+        return requests, None
+    try:
+        parent = read_download(root, data['parent_id'])
+    except (DownloadError, OSError):
+        raise InputError('INVALID_PARENT', 'Reopen a verified saved dataset.') from None
+    request = requests[0]
+    if (len(requests) != 1 or request.ticker != parent['ticker'] or request.adjusted != parent['adjusted']
+            or request.start.isoformat() != parent['start']):
+        raise InputError('INVALID_PARENT', 'Keep the original ticker, start date and price basis.')
+    start = date.fromisoformat(parent['end']) + timedelta(days=1)
+    if start > request.end or not scheduled_sessions(start, request.end):
+        raise InputError('NO_SESSIONS', 'No new trading sessions through that date.')
+    if request.adjusted:
+        note = 'Full refresh. A split can change earlier adjusted prices. The original stays saved.'
+    else:
+        request = replace(request, start=start)
+        note = 'Append new dates from ' + start.isoformat() + '. The original stays saved.'
+    return (replace(request, parent_id=data['parent_id']),), note
 
 
 def credential_for(value):
@@ -169,6 +199,7 @@ class Preview:
     identifier: str
     request: DailyRequest
     expires: float
+    batch: tuple = ()
     daily_contract: str = DAILY_CONTRACT
     schema: str = 'vendor_daily_download_v1'
 
@@ -197,7 +228,13 @@ class Connection:
         if (not self.preview or self.preview.identifier != preview_id or now >= self.preview.expires
                 or self.preview.daily_contract != DAILY_CONTRACT or self.preview.schema != 'vendor_daily_download_v1'):
             raise JobError('INVALID_PREVIEW')
-        return self.preview.request, self.credential
+        return self.preview.batch or self.preview.request, self.credential
+
+    def plan(self, requests, note, now):
+        self.preview = Preview(secrets.token_urlsafe(32), requests[0], now + PREVIEW_SECONDS,
+                               batch=requests if len(requests) > 1 else ())
+        return dict(self.preview.response(), ticker=', '.join(r.ticker for r in requests),
+                    note=note or 'Tickers are checked individually as the queue runs.')
 
     def finish(self, instrument, request, now):
         self.instrument = instrument

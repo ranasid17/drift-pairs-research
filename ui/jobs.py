@@ -22,7 +22,7 @@ from drift_data.provider.http import HTTPSAdapter
 from drift_data.provider.transport import Page, Policy
 from drift_data.storage.store import Store, canonical, digest
 
-from .download_store import DownloadError, _private_dir, publish_download
+from .download_store import DownloadError, IncompleteRefresh, NoNewBars, _private_dir, publish_download
 from .provider_adapter import AdapterError, DailyProvider, DailyRequest, Instrument
 
 ACTIVE = ('queued', 'running', 'waiting_for_rate_limit', 'cancel_requested')
@@ -116,6 +116,10 @@ class JobWorker:
                         retry_until REAL, publishing INTEGER NOT NULL DEFAULT 0,
                         error TEXT, dataset TEXT, coverage TEXT
                     );
+                    CREATE TABLE IF NOT EXISTS batches (
+                        job TEXT PRIMARY KEY REFERENCES jobs(id), first_job TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS batch_group ON batches(first_job);
                     CREATE TABLE IF NOT EXISTS pages (
                         job TEXT NOT NULL REFERENCES jobs(id), idx INTEGER NOT NULL,
                         checkpoint BLOB NOT NULL, PRIMARY KEY(job, idx)
@@ -153,37 +157,51 @@ class JobWorker:
 
     @staticmethod
     def _request_descriptor(request):
-        return {'version': CHECKPOINT_VERSION, 'contract': DAILY_CONTRACT, 'adjusted': request.adjusted,
+        return {**({'parent_id': request.parent_id} if request.parent_id else {}),
+                'version': CHECKPOINT_VERSION, 'contract': DAILY_CONTRACT, 'adjusted': request.adjusted,
                 'provider': 'massive', 'frequency': 'day', 'ticker': request.ticker,
                 'start': request.start.isoformat(), 'end': request.end.isoformat()}
 
     def submit(self, request, token, credential):
-        if not isinstance(request, DailyRequest):
+        requests = request if isinstance(request, tuple) else (request,)
+        if not 1 <= len(requests) <= 20 or not all(isinstance(r, DailyRequest) for r in requests):
             raise JobError('INVALID_REQUEST')
         token_hash = digest(_key(token).encode())
-        descriptor = _sealed(self._request_descriptor(request))
+        descriptors = [_sealed(self._request_descriptor(r)) for r in requests]
         with self.condition, self._db() as db:
             if self.closing:
                 raise JobError('WORKER_CLOSED')
             prior = db.execute('SELECT id,descriptor FROM jobs WHERE token_hash=?', (token_hash,)).fetchone()
             if prior:
-                if prior['descriptor'] != descriptor:
+                members = self._members(db, prior['id']) or [prior]
+                if [row['descriptor'] for row in members] != descriptors:
                     raise JobError('IDEMPOTENCY_CONFLICT')
                 return prior['id']
             _credential(credential)
             self._ensure_available(db)
-            job_id = uuid.uuid4().hex
+            first = uuid.uuid4().hex
             with db:
-                db.execute('INSERT INTO jobs (id,token_hash,descriptor,state) VALUES (?,?,?,?)',
-                           (job_id, token_hash, descriptor, 'queued'))
-            self._start(job_id, credential, request, None, ())
-            return job_id
+                for i, descriptor in enumerate(descriptors):
+                    job_id = uuid.uuid4().hex if i else first
+                    key = digest(f'{first}:{i}'.encode()) if i else token_hash
+                    db.execute('INSERT INTO jobs (id,token_hash,descriptor,state) VALUES (?,?,?,?)',
+                               (job_id, key, descriptor, 'queued'))
+                    if len(requests) > 1:
+                        db.execute('INSERT INTO batches VALUES (?,?)', (job_id, first))
+            self._start(first, credential, requests[0], None, ())
+            return first
+
+    @staticmethod
+    def _members(db, job_id):
+        return db.execute('''SELECT jobs.* FROM jobs JOIN batches ON jobs.id=batches.job
+                             WHERE first_job=(SELECT first_job FROM batches WHERE job=?)
+                             ORDER BY jobs.rowid''', (job_id,)).fetchall()
 
     def _frozen_request(self, row):
         try:
             descriptor = _unseal(row['descriptor'])
             request = DailyRequest(descriptor['ticker'], date.fromisoformat(descriptor['start']),
-                                   date.fromisoformat(descriptor['end']), descriptor['adjusted'])
+                                   date.fromisoformat(descriptor['end']), descriptor['adjusted'], descriptor.get('parent_id'))
             if descriptor != self._request_descriptor(request):
                 raise ValueError('checkpoint version')
             return request
@@ -231,22 +249,46 @@ class JobWorker:
             if row['state'] != 'interrupted':
                 raise JobError('INVALID_JOB_STATE')
             self._ensure_available(db)
-            request, instrument, pages = self._checkpoint(db, row)
+            remaining = [r for r in self._members(db, job_id) if r['state'] == 'interrupted'] or [row]
+            job_id = remaining[0]['id']
+            request, instrument, pages = self._checkpoint(db, remaining[0])
             with db:
-                self._transition(db, job_id, 'queued')
+                for member in remaining:
+                    self._transition(db, member['id'], 'queued')
             self._start(job_id, credential, request, instrument, pages)
         return job_id
 
     def _start(self, job_id, credential, request, instrument, pages):
         self.stop.clear()
-        self.thread = threading.Thread(target=self._run, args=(job_id, credential, request, instrument, pages))
+        self.thread = threading.Thread(target=self._drain, args=(job_id, credential, request, instrument, pages))
         try:
             self.thread.start()
         except RuntimeError:
             with self._db() as db, db:
-                self._transition(db, job_id, 'interrupted')
+                for member in self._members(db, job_id) or [self._row(db, job_id)]:
+                    if member['state'] == 'queued':
+                        self._transition(db, member['id'], 'interrupted')
             self.thread = None
             raise JobError('WORKER_UNAVAILABLE') from None
+
+    def _drain(self, job_id, credential, request, instrument, pages):
+        while True:
+            self._run(job_id, credential, request, instrument, pages)
+            with self.condition, self._db() as db, db:
+                pending = [r for r in self._members(db, job_id) if r['state'] == 'queued']
+                for row in pending:
+                    if self.closing:
+                        self._transition(db, row['id'], 'interrupted')
+                        continue
+                    try:
+                        request, instrument, pages = self._checkpoint(db, row)
+                    except JobError:
+                        self._transition(db, row['id'], 'failed', error='checkpoint_invalid')
+                        continue
+                    job_id = row['id']
+                    break
+                else:
+                    return
 
     def submitted_job(self, token):
         """Resolve a lost submission response even after the worker finishes."""
@@ -260,7 +302,22 @@ class JobWorker:
         with self._db() as db:
             rows = db.execute("SELECT * FROM jobs WHERE state IN (?,?,?,?,?) ORDER BY rowid DESC",
                               (*ACTIVE, 'interrupted'))
-            return [self._summary(row) for row in rows]
+            items = []
+            seen = set()
+            for row in rows:
+                members = self._members(db, row['id'])
+                if members:
+                    first = members[0]['id']
+                    if first in seen:
+                        continue
+                    seen.add(first)
+                    row = next(r for r in members if r['state'] in (*ACTIVE, 'interrupted'))
+                summary = self._summary(row)
+                if members:
+                    summary['remaining'] = [self._summary(r)['request'] for r in members
+                                            if r['state'] in (*ACTIVE, 'interrupted')]
+                items.append(summary)
+            return items
 
     def _summary(self, row):
         try:
@@ -275,30 +332,38 @@ class JobWorker:
     def status(self, job_id):
         with self._db() as db:
             row = self._row(db, job_id)
-            return {**self._summary(row), 'requests_reserved': row['attempts'],
+            members = self._members(db, job_id)
+            batch = [{**self._summary(r), 'dataset_id': r['dataset'], 'error': r['error'],
+                      'retry_after_seconds': math.ceil(max(0, (r['retry_until'] or 0) - time.time()))}
+                     for r in members]
+            return {**({'batch': batch} if batch else {}), **self._summary(row), 'requests_reserved': row['attempts'],
                     'retry_after_seconds': (None if row['retry_until'] is None else
                                             math.ceil(max(0, row['retry_until'] - time.time()))),
                     'error': row['error'], 'dataset_id': row['dataset'],
                     'coverage': json.loads(row['coverage']) if row['coverage'] else None}
 
+    def _cancel(self, db, job_id):
+        members = self._members(db, job_id) or [self._row(db, job_id)]
+        active = [r for r in members if r['state'] in ACTIVE and not r['publishing']]
+        if not active:
+            raise JobError('INVALID_JOB_STATE')
+        for row in active:
+            if row['state'] != 'cancel_requested':
+                self._transition(db, row['id'], 'cancel_requested')
+            if row['state'] == 'queued' and len(members) > 1:
+                self._transition(db, row['id'], 'cancelled')
+        self.stop.set()
+
     def cancel(self, job_id):
         with self.condition, self._db() as db, db:
-            row = self._row(db, job_id)
-            if row['state'] == 'cancel_requested':
-                return
-            if row['publishing'] or row['state'] not in ACTIVE:
-                raise JobError('INVALID_JOB_STATE')
-            self._transition(db, job_id, 'cancel_requested')
-            self.stop.set()
+            self._cancel(db, job_id)
 
     def cancel_active(self):
-        """Request cancellation on session disconnect before the service clears the session."""
         with self.condition, self._db() as db, db:
-            row = db.execute('SELECT id,state,publishing FROM jobs WHERE state IN (?,?,?,?)', ACTIVE).fetchone()
-            if row and not row['publishing'] and row['state'] != 'cancel_requested':
-                self._transition(db, row['id'], 'cancel_requested')
-                self.stop.set()
-            return row is not None and not row['publishing']
+            row = db.execute('SELECT id FROM jobs WHERE state IN (?,?,?,?) AND publishing=0', ACTIVE).fetchone()
+            if row:
+                self._cancel(db, row['id'])
+            return bool(row)
 
     def close(self):
         with self.condition:
@@ -367,6 +432,10 @@ class JobWorker:
             pass
         except (ProviderError, AdapterError) as exc:
             error = str(exc.code)
+        except IncompleteRefresh:
+            error = 'incomplete_refresh'
+        except NoNewBars:
+            error = 'no_new_bars'
         except DownloadError:
             error = 'publication_failed'
         except Exception:
@@ -376,6 +445,8 @@ class JobWorker:
             del credential
         with self.condition, self._db() as db, db:
             current = self._row(db, job_id)['state']
+            if current == 'cancelled':
+                return
             state = 'cancelled' if current == 'cancel_requested' else 'interrupted' if self.closing else 'failed'
             self._transition(db, job_id, state, error=error if state == 'failed' else None)
 

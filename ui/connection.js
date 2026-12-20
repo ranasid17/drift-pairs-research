@@ -176,6 +176,27 @@
     }
   };
 
+  let parentId;
+  window.prepareUpdate = selected => {
+    ++revision;
+    clearReview();
+    parentId = selected?.id;
+    $('update-mode').hidden = !selected;
+    ticker.disabled = $('from').disabled = $('download-basis').disabled = Boolean(selected);
+    $('resolve').hidden = Boolean(selected);
+    if (selected) {
+      ticker.value = selected.ticker;
+      $('from').value = selected.start;
+      $('to').value = session.dates.end;
+      $('download-basis').value = selected.adjusted ? 'split' : 'raw';
+      $('update-note').textContent = 'Saved through ' + selected.end + '. Choose a later end date. ' +
+        (selected.adjusted ? 'A full refresh accounts for splits affecting earlier prices.' :
+          'Only dates after the saved range will be requested.') + ' Both versions stay available.';
+    }
+    location.hash = '#new';
+    requestAnimationFrame(() => ($('builder').hidden ? key : selected ? $('to') : ticker).focus());
+  };
+  $('exit-update').onclick = () => window.prepareUpdate();
   $('lookup').oninput = () => {
     ++revision;
     clearReview();
@@ -187,6 +208,7 @@
     const data = {ticker: ticker.value};
     if (preview) Object.assign(data, {start: $('from').value, end: $('to').value,
       adjusted: $('download-basis').value === 'split'});
+    if (parentId && preview) data.parent_id = parentId;
     $('resolve').disabled = $('preview').disabled = true;
     $('instrument').textContent = 'Checking request…';
     armExpiry();
@@ -194,7 +216,7 @@
       const result = await api(preview ? 'downloads/preview' : 'instruments/resolve', data);
       if (current !== revision) return;
       ticker.value = result.ticker;
-      $('instrument').textContent = [result.ticker, result.name, result.type, result.exchange, result.currency].join(' · ');
+      $('instrument').textContent = result.note || [result.ticker, result.name, result.type, result.exchange, result.currency].join(' · ');
       if (preview) {
         previewId = result.preview_id;
         submissionKey = crypto.randomUUID();
@@ -230,6 +252,10 @@
     pagination_cycle: 'The provider returned an incomplete page chain. Try again later.',
     retry_exhausted: 'Provider retries were exhausted. Try again later.',
     deadline_exceeded: 'The download exceeded its time limit. Try again later.',
+    ticker_not_found: 'Ticker not found.',
+    unsupported_instrument: 'Unsupported instrument.',
+    incomplete_refresh: 'The refresh omitted previously saved sessions. Check provider coverage and retry.',
+    no_new_bars: 'No new bars returned. The original is still available.',
     publication_failed: 'The data could not be saved. Check workspace permissions.'
   };
   let generation = 0, interrupted = [], resumeTarget;
@@ -268,6 +294,8 @@
       const card = document.createElement('article');
       const title = document.createElement('strong');
       title.textContent = describe(item);
+      if (item.remaining) title.textContent += ' · Remaining tickers: ' +
+        item.remaining.map(request => request?.ticker || 'Unknown').join(', ');
       const detail = document.createElement('p');
       detail.className = 'muted';
       detail.textContent = progress(item) + ' · Job ' + item.job_id.slice(0, 8);
@@ -323,6 +351,8 @@
   }
 
   function activity(title, message, request = '', cancellable = false, spokenMessage = message) {
+    $('batch-panel').hidden = true;
+    $('cancel').textContent = 'Cancel download';
     const previousTitle = $('activity-title').textContent;
     const previousMessage = activityMessage;
     if (!cancellable && document.activeElement === $('cancel')) $('activity-title').focus();
@@ -405,6 +435,46 @@
     }
   }
 
+  function renderBatch(items) {
+    const active = items.filter(item => ['queued', 'running', 'waiting_for_rate_limit', 'cancel_requested'].includes(item.state));
+    const saved = items.filter(item => item.state === 'completed').length;
+    const first = items[0].request;
+    const summary = saved + ' of ' + items.length + ' saved';
+    activity(active.length ? 'Downloading tickers' : 'Batch finished', summary,
+      first ? describe({request:{...first, ticker:items.length + ' tickers'}}) : '',
+      active.some(item => !item.publishing && item.state !== 'cancel_requested'));
+    $('cancel').disabled = false;
+    $('cancel').textContent = 'Cancel remaining downloads';
+    $('batch-panel').hidden = false;
+    const rows = $('batch-rows');
+    rows.replaceChildren();
+    for (const item of items) {
+      const row = rows.insertRow();
+      const name = item.request?.ticker || 'Unknown';
+      row.insertCell().textContent = name;
+      row.insertCell().textContent = item.state === 'waiting_for_rate_limit' ?
+        'Retry in ' + item.retry_after_seconds + ' s' : item.state.replaceAll('_', ' ');
+      row.insertCell().textContent = item.completed_pages;
+      row.insertCell().textContent = item.observed_rows;
+      const result = row.insertCell();
+      if (item.dataset_id) {
+        const link = document.createElement('a');
+        link.href = '#saved/' + item.dataset_id;
+        link.textContent = 'Open ' + name;
+        result.append(link);
+      } else if (item.error) result.textContent = errors[item.error] || 'Download failed.';
+    }
+    if (active.length) {
+      pollTimer = setTimeout(pollJob, 1000);
+    } else {
+      track();
+      submissionKey = crypto.randomUUID();
+      busy(false);
+      window.dispatchEvent(new Event('drift-dataset-saved'));
+      if (items.some(item => item.state === 'interrupted')) discover();
+    }
+  }
+
   async function pollJob() {
     const current = ++generation;
     clearTimeout(pollTimer);
@@ -412,6 +482,10 @@
       const status = await api('jobs/' + jobId);
       if (current !== generation) return;
       failures = 0;
+      if (status.batch) {
+        cancelUnconfirmed = false;
+        return renderBatch(status.batch);
+      }
       if (cancelUnconfirmed && ['queued', 'running', 'waiting_for_rate_limit'].includes(status.state) && !status.publishing) {
         activity('Download still active', 'Cancellation was not confirmed. You can try cancelling again.', describe(status), true);
         $('cancel').disabled = false;
@@ -444,7 +518,7 @@
         $('download-lineage-box').hidden = false;
         window.dispatchEvent(new Event('drift-dataset-saved'));
       } else if (status.state === 'cancelled' || status.state === 'failed') {
-        activity(status.state === 'cancelled' ? 'Download cancelled' : 'Download failed',
+        activity(status.error === 'no_new_bars' ? 'No new bars' : status.state === 'cancelled' ? 'Download cancelled' : 'Download failed',
           progress(status) + '. ' + (status.state === 'cancelled' ? 'No dataset was published.' :
             errors[status.error] || 'Review a new request and try again.'), describe(status));
       } else if (status.state === 'interrupted') {
