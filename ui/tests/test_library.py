@@ -2,8 +2,10 @@
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
+import csv
 import hashlib
 import json
+import sqlite3
 import tempfile
 import unittest
 from zoneinfo import ZoneInfo
@@ -21,7 +23,7 @@ class LibraryTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.app = Application(self.root, None, 8765)
+        self.app = Application(self.root, 8765)
         self.addCleanup(self.app.close)
 
     def request(self, path):
@@ -46,6 +48,7 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(self.request('/api/v1/datasets/../../etc/passwd')[0], 404)
         path = self.root / 'downloads/v1/datasets' / dataset_id / 'bars.parquet'
         path.write_bytes(b'broken')
+        self.assertEqual(self.request('/api/v1/datasets/' + dataset_id + '/csv')[0], 409)
         self.assertEqual(self.request('/api/v1/datasets/' + dataset_id + '/bars')[0], 409)
         self.assertTrue(library.catalog(self.root)['items'][0]['unavailable'])
 
@@ -59,6 +62,10 @@ class LibraryTests(unittest.TestCase):
         self.assertIsNone(second['next_cursor'])
         self.assertEqual(first['items'][1], {'id': fixture['unavailable'], 'ticker': 'AAPL',
                                             'unavailable': True})
+        matched = library.catalog(self.root, ticker='BRK.', coverage='partial', basis='raw')
+        self.assertEqual([item['id'] for item in matched['items']], ordered[-2:])
+        for query in ('basis=wrong', 'coverage=wrong', 'basis=raw&basis=raw'):
+            self.assertEqual(self.request('/api/v1/datasets?' + query)[0], 400)
         matched = library.catalog(self.root, ticker='BRK.')
         self.assertEqual([item['id'] for item in matched['items']], ordered[-2:])
         self.assertIsNone(matched['next_cursor'])
@@ -82,9 +89,30 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual([run['count'] for run in json.loads(payload)['coverage_runs']], [4, 1, 1])
         self.assertNotIn('coverage_runs', library.catalog(self.root)['items'][0])
 
+    def test_failed_removal_rolls_back_and_identical_download_restores(self):
+        result = result_fixture()
+        dataset_id, _ = publish_download(self.root, result)
+        db = sqlite3.connect(self.root / 'downloads/v1/catalog.sqlite3')
+        self.addCleanup(db.close)
+        db.execute("""CREATE TRIGGER interrupt AFTER DELETE ON datasets
+                      BEGIN SELECT RAISE(ABORT, 'stop'); END""")
+        with self.assertRaises(DownloadError):
+            library.remove(self.root, dataset_id)
+        self.assertEqual(library.dataset(self.root, dataset_id)['row_count'], 5)
+        db.execute('DROP TRIGGER interrupt')
+        library.remove(self.root, dataset_id)
+        self.assertEqual(library.catalog(self.root)['items'], [])
+        self.assertEqual(publish_download(self.root, result)[0], dataset_id)
+        self.assertEqual(library.dataset(self.root, dataset_id)['row_count'], 5)
+
     def test_empty_result(self):
         dataset_id, _ = publish_download(self.root, result_fixture([]))
         self.assertEqual(library.dataset(self.root, dataset_id)['coverage']['outcome'], 'empty')
+        status, headers, data = self.request('/api/v1/datasets/' + dataset_id + '/csv')
+        self.assertEqual(status, 200)
+        self.assertIn('drift-AAPL-raw-', headers['Content-Disposition'])
+        self.assertEqual(data.decode('utf-8-sig'),
+                         'session_date,open,high,low,close,volume,ticker,price_basis,dataset_id\r\n')
         self.assertEqual(library.bars(self.root, dataset_id), {'items': [], 'next_offset': None})
 
     def test_pagination_is_bounded_and_exact(self):
@@ -95,6 +123,13 @@ class LibraryTests(unittest.TestCase):
         client, _ = ProviderTests().client([reference(), response({'status':'OK', 'ticker':'AAPL', 'adjusted':False, 'results':rows})])
         result = client.fetch(module.DailyRequest('AAPL', date(2025,1,2), date(2025,6,30)))
         dataset_id, _ = publish_download(self.root, result)
+        status, headers, data = self.request('/api/v1/datasets/' + dataset_id + '/csv')
+        self.assertEqual(status, 200)
+        self.assertEqual(headers['Content-Type'], 'text/csv; charset=utf-8')
+        exported = list(csv.DictReader(data.decode('utf-8-sig').splitlines()))
+        self.assertEqual([row['session_date'] for row in exported], [x.date().isoformat() for x in sessions])
+        self.assertEqual(exported[-1]['close'], '101.000000000000')
+        self.assertEqual(exported[-1]['dataset_id'], dataset_id)
         first = library.bars(self.root, dataset_id)
         second = library.bars(self.root, dataset_id, first['next_offset'])
         self.assertEqual(len(first['items']), 100)

@@ -1,8 +1,6 @@
 """Loopback-only shell for the Drift download workspace."""
 import argparse
 import hmac
-import hashlib
-from decimal import Decimal, localcontext
 from http.cookies import SimpleCookie
 import json
 import re
@@ -22,36 +20,17 @@ if not __package__:
 from ui.jobs import JobError, JobWorker
 from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for
 from ui.connection import FixtureAdapter
-from ui.download_store import read_download, DownloadError, coverage_runs
+from ui.download_store import read_download, DownloadError, UnpublishedDownload, coverage_runs
 from ui import library
 from drift_data.provider.transport import Policy
 
-PILOT_ID = '2e54d3190717fd8c1f9b33bebf2bc45d61a2550c01c069005024e88f1a5dc34f'
 UI_ROOT = Path(__file__).resolve().parent
 
 
-def adjust_split_prices(rows, transitions):
-    factors = {item['session_date']: item['split_factor'] for item in transitions}
-    if len(factors) != len(transitions) or set(factors) != {row['session_date'] for row in rows}:
-        raise ValueError('incomplete split coverage')
-    cumulative = Decimal(1)
-    with localcontext() as context:
-        context.prec = 40
-        for row in reversed(rows):
-            factor = factors[row['session_date']]
-            if factor is None or not factor.is_finite() or factor <= 0:
-                raise ValueError('unknown split factor')
-            for name in ('open', 'high', 'low', 'close'):
-                if row[name] is not None:
-                    row[name] = row[name] / cumulative
-            cumulative *= factor
-
-
 class Application:
-    def __init__(self, workspace, pilot_root, port, *, jobs=None, job_session=None,
+    def __init__(self, workspace, port, *, jobs=None, job_session=None,
                  fixture=False, clock=time.monotonic, idle_seconds=1800):
         self.workspace = workspace
-        self.pilot_root = pilot_root
         self.authority = f'127.0.0.1:{port}'
         self.session = None
         self.lock = threading.Lock()
@@ -187,6 +166,17 @@ class Application:
         if method == 'POST' and path in ('/api/v1/session/connect', '/api/v1/instruments/resolve',
                                          '/api/v1/downloads/preview'):
             return self.onboard(env, start, path, session_id)
+        if method == 'DELETE' and path.startswith('/api/v1/datasets/'):
+            match = re.fullmatch(r'/api/v1/datasets/([a-f0-9]{64})', path)
+            if not match or env.get('QUERY_STRING') or env.get('HTTP_X_CONFIRM_DATASET') != match[1]:
+                return self.error(start, '400 Bad Request', 'INVALID_REQUEST', 'Confirm the dataset ID.')
+            try:
+                library.remove(self.workspace, match[1])
+                return self.response(start, '200 OK', {'removed': match[1]})
+            except library.DatasetNotFound:
+                return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
+            except (DownloadError, OSError):
+                return self.error(start, '409 Conflict', 'ARTIFACT_INVALID', 'Could not remove dataset.')
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
         if path in ('/', '/connection.js', '/library.js', '/coverage.js'):
@@ -201,12 +191,13 @@ class Application:
             try:
                 query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
                 if path == '/api/v1/datasets':
-                    if set(query) - {'cursor', 'ticker'} or any(len(v) != 1 for v in query.values()):
+                    if set(query) - {'cursor', 'ticker', 'basis', 'coverage'} or any(len(v) != 1 for v in query.values()):
                         raise ValueError()
                     return self.response(start, '200 OK', library.catalog(
                         self.workspace, query.get('cursor', [None])[0],
-                        query.get('ticker', [None])[0]))
-                match = re.fullmatch(r'/api/v1/datasets/([a-f0-9]{64})(?:/(bars|parquet))?', path)
+                        query.get('ticker', [None])[0], query.get('basis', [None])[0],
+                        query.get('coverage', [None])[0]))
+                match = re.fullmatch(r'/api/v1/datasets/([a-f0-9]{64})(?:/(bars|parquet|csv))?', path)
                 if not match:
                     return self.error(start, '404 Not Found', 'DATASET_NOT_FOUND', 'Dataset not found.')
                 dataset_id, action = match.groups()
@@ -221,6 +212,15 @@ class Application:
                 if query:
                     raise ValueError()
                 info = library.dataset(self.workspace, dataset_id)
+                if action == 'csv':
+                    data = library.csv_export(self.workspace, info)
+                    basis = 'split-adjusted' if info['adjusted'] else 'raw'
+                    filename = f"drift-{info['ticker']}-{basis}-{info['start']}-{info['end']}-{dataset_id[:12]}.csv"
+                    start('200 OK', [('Content-Type', 'text/csv; charset=utf-8'),
+                                     ('Content-Length', str(len(data))),
+                                     ('Content-Disposition', f'attachment; filename="{filename}"'),
+                                     ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')])
+                    return [data]
                 if action == 'parquet':
                     basis = '-split-adjusted' if info['adjusted'] else '-raw'
                     filename = f"drift-{info['ticker']}{basis}.parquet"
@@ -242,50 +242,6 @@ class Application:
                 return self.error(start, '409 Conflict', 'ARTIFACT_INVALID', 'Dataset is unavailable or failed verification.')
             except ValueError:
                 return self.error(start, '400 Bad Request', 'INVALID_REQUEST', 'Invalid library request.')
-        if path == f'/api/v1/pilot/{PILOT_ID}/bars':
-            query = parse_qs(env.get('QUERY_STRING', ''), keep_blank_values=True)
-            if set(query) - {'symbol', 'basis'} or query.get('symbol') not in (['XOM'], ['XLE']) or query.get('basis', ['raw']) not in (['raw'], ['split']):
-                return self.error(start, '400 Bad Request', 'INVALID_SYMBOL', 'Choose XOM or XLE.')
-            symbol = query['symbol'][0]
-            try:
-                if self.pilot_root is None:
-                    raise ValueError('missing pilot root')
-                relative = Path('configs/data/normalizations') / PILOT_ID / 'daily_prices.parquet'
-                current = self.pilot_root
-                for part in relative.parts:
-                    current = current / part
-                    if current.is_symlink():
-                        raise ValueError('symlink')
-                if not current.resolve().is_relative_to(self.pilot_root):
-                    raise ValueError('escape')
-                import pyarrow.parquet as pq
-                columns = ['instrument_id', 'session_date', 'open', 'high', 'low', 'close', 'volume', 'close_valid']
-                rows = pq.read_table(current, columns=columns, filters=[('instrument_id', '=', symbol)]).to_pylist()
-                if len(rows) > 1000:
-                    raise ValueError('preview limit')
-                rows.sort(key=lambda row: row['session_date'])
-                if query.get('basis', ['raw']) == ['split']:
-                    # Bind the factors and prices to the accepted pilot artifact.
-                    expected_hashes = {
-                        'daily_prices.parquet': 'c25d52ad79b1e6719f7790325dec3781b2b61c33fd3c15095668c8d4ce935518',
-                        'returns.parquet': '858de70e9d00a512903742d438657c8b52137ded19d36d7a0603df3f3cdf1a4c',
-                    }
-                    paths = [current, current.parent / 'returns.parquet']
-                    for path in paths:
-                        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hashes[path.name]:
-                            raise ValueError('pilot integrity')
-                    transitions = pq.read_table(paths[1], columns=['instrument_id', 'session_date', 'split_factor'],
-                                                filters=[('instrument_id', '=', symbol)]).to_pylist()
-                    adjust_split_prices(rows, transitions)
-                for row in rows:
-                    row['session_date'] = row['session_date'].isoformat()
-                    for name in ('open', 'high', 'low', 'close', 'volume'):
-                        row[name] = str(row[name]) if row[name] is not None else None
-                return self.response(start, '200 OK', {'dataset': PILOT_ID, 'symbol': symbol, 'rows': rows})
-            except Exception:
-                if query.get('basis', ['raw']) == ['split']:
-                    return self.error(start, '409 Conflict', 'ADJUSTMENT_UNAVAILABLE', 'Split-adjusted prices are unavailable for this pilot data.')
-                return self.error(start, '404 Not Found', 'PILOT_UNAVAILABLE', 'The local pilot data is unavailable.')
         return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
 
     def onboard(self, env, start, path, session_id):
@@ -362,7 +318,11 @@ class Application:
             if item and method == 'GET' and item[2] is None:
                 result = self.jobs.status(item[1])
                 if result['state'] == 'completed':
-                    manifest = read_download(self.workspace, result['dataset_id'])
+                    try:
+                        manifest = read_download(self.workspace, result['dataset_id'])
+                    except UnpublishedDownload:
+                        result['removed'] = True
+                        return self.response(start, '200 OK', result)
                     result['result'] = {key: manifest[key] for key in
                                         ('ticker', 'start', 'end', 'adjusted', 'observed_start', 'observed_end',
                                          'row_count', 'page_fingerprints', 'parquet_hash')}
@@ -418,7 +378,6 @@ class Application:
 def main(*, container=False):
     parser = argparse.ArgumentParser(description='Start the local Drift workspace')
     parser.add_argument('--workspace-root', required=True, type=Path)
-    parser.add_argument('--pilot-root', type=Path, help='Repository root containing the optional pilot data')
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--fixture', action='store_true', help='Use offline synthetic reference responses')
     parser.add_argument('--fixture-slow', action='store_true', help='Simulate delayed pagination and SPY rate limits')
@@ -430,8 +389,6 @@ def main(*, container=False):
         parser.error('Only fixture sessions may shorten the idle timeout.')
     if not args.workspace_root.is_dir() or not 0 <= args.port <= 65535:
         parser.error('workspace root must be an existing directory and port must be between 0 and 65535')
-    if args.pilot_root and not args.pilot_root.is_dir():
-        parser.error('pilot root must be an existing directory')
     try:
         jobs = (JobWorker(args.workspace_root, adapter=FixtureAdapter(slow=args.fixture_slow), share_dispatch=False,
                           policy=Policy(allowed_hosts=('api.massive.com',), requests_per_minute=1000000))
@@ -439,7 +396,7 @@ def main(*, container=False):
     except (OSError, ValueError, sqlite3.Error):
         print('Could not open the Drift job workspace. Check permissions and other Drift processes.', file=sys.stderr)
         return 1
-    app = Application(args.workspace_root.resolve(), args.pilot_root.resolve() if args.pilot_root else None,
+    app = Application(args.workspace_root.resolve(),
                       args.port, jobs=jobs, fixture=args.fixture, idle_seconds=args.fixture_idle_seconds)
     app.job_session = app.job_inputs
     try:

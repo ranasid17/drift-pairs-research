@@ -56,6 +56,17 @@
     return result;
   }
 
+  window.removeSavedDataset = async id => {
+    const response = await fetch('/api/v1/datasets/' + id, {
+      method: 'DELETE',
+      headers: {'X-CSRF-Token': session.csrf_token, 'X-Confirm-Dataset': id},
+    });
+    if (!response.ok) throw new Error('Removal failed.');
+    if (!$('download-result').hidden && $('open-result').hash === '#saved/' + id) {
+      activity('Removed from Saved data', 'Local download files were retained.');
+    }
+  };
+
   async function checkSession() {
     const current = revision;
     try {
@@ -83,7 +94,6 @@
       if (current !== revision) return;
       session = info;
       $('fixture').hidden = !info.fixture;
-      $('simulator').hidden = !info.fixture;
       $('key-label').textContent = info.fixture ? 'Demo key' : 'Massive API key';
       $('from').value ||= info.dates.start;
       $('to').value ||= info.dates.end;
@@ -296,16 +306,35 @@
   checkStatus.hidden = true;
   $('cancel').before(checkStatus);
 
+  let activityRequest = '', activityMessage = '';
+  function detailRows(container, labels, text) {
+    container.replaceChildren();
+    if (!text) return;
+    text.split(' · ').forEach((part, i) => {
+      const row = document.createElement('tr');
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = labels[i] || 'Details';
+      const value = document.createElement('td');
+      value.textContent = part;
+      row.append(heading, value);
+      container.append(row);
+    });
+  }
+
   function activity(title, message, request = '', cancellable = false, spokenMessage = message) {
     const previousTitle = $('activity-title').textContent;
-    const previousMessage = $('download-status').textContent;
+    const previousMessage = activityMessage;
     if (!cancellable && document.activeElement === $('cancel')) $('activity-title').focus();
     checkStatus.hidden = true;
     $('cancel').hidden = !cancellable;
     $('activity').hidden = false;
     $('activity-title').textContent = title;
-    $('active-request').textContent = request;
-    $('download-status').textContent = message;
+    activityRequest = request;
+    activityMessage = message;
+    detailRows($('active-request'), request.includes(' · ') ? ['Ticker', 'Requested', 'Frequency', 'Price basis'] : ['Request'], request);
+    detailRows($('download-status'), /^\d+ pages? received/.test(message) ? ['Pages', 'Rows', 'Status'] : ['Status'], message);
+    $('activity-details').hidden = !request && !message;
     $('download-coverage').hidden = true;
     $('download-summary').hidden = true;
     $('download-result').hidden = true;
@@ -322,7 +351,7 @@
     const delay = retryDelays[failures++];
     const transient = !error?.status || error.status >= 500 || [408, 429].includes(error.status);
     const title = cancelUnconfirmed ? 'Cancellation unconfirmed' : 'Reconnecting to download';
-    const request = $('active-request').textContent;
+    const request = activityRequest;
     if (delay && transient) {
       activity(title, 'Checking again in ' + delay / 1000 + (delay === 1000 ? ' second.' : ' seconds.'), request);
       pollTimer = setTimeout(jobId ? pollJob : discover, delay);
@@ -336,7 +365,7 @@
 
   checkStatus.onclick = () => {
     failures = 0;
-    activity('Checking download status', '', $('active-request').textContent);
+    activity('Checking download status', '', activityRequest);
     $('activity-title').focus();
     discover(true);
   };
@@ -390,7 +419,9 @@
         return;
       }
       cancelUnconfirmed = false;
-      if (status.state === 'completed') {
+      if (status.state === 'completed' && status.removed) {
+        activity('Removed from Saved data', 'Local download files were retained.');
+      } else if (status.state === 'completed') {
         const result = status.result, coverage = status.coverage;
         activity('Download saved', '', '', false,
           result.ticker + ' · ' + result.row_count + (result.row_count === 1 ? ' saved row.' : ' saved rows.'));
@@ -404,6 +435,7 @@
         $('download-coverage').hidden = false;
         $('open-result').href = '#saved/' + status.dataset_id;
         $('export-result').href = '/api/v1/datasets/' + status.dataset_id + '/parquet';
+        $('result-csv').href = '/api/v1/datasets/' + status.dataset_id + '/csv';
         $('download-result').hidden = false;
         renderLineage($('download-lineage'), {
           pages: result.page_fingerprints.length, path: result.location,
