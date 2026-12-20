@@ -48,7 +48,7 @@ class Options(unittest.TestCase):
                        adapter=self.adapter)
 
     def test_other_underlyings_preserve_identity_and_reject_foreign_contracts(self):
-        for symbol, root in (("AAPL", "AAPL"), ("NVDA", "NVDA"), ("BRK.B", "BRKB")):
+        for symbol, root in (("AAPL", "AAPL"), ("NVDA", "NVDA"), ("BRK.B", "BRKB"), ("ABC1", "ABC1")):
             with self.subTest(symbol=symbol):
                 selection = Selection(symbol, DAY, DAY)
                 row = dict(ROW, ticker=f"O:{root}251205C00110000",

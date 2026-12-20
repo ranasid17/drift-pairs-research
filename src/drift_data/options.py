@@ -46,7 +46,8 @@ class Selection:
     def match(self, ticker):
         match = OPTION.fullmatch(ticker) if isinstance(ticker, str) else None
         if (not match
-                or re.sub(r"[.\-]", "", match[1]) != re.sub(r"[.\-]", "", self.underlying)
+                or not re.fullmatch(re.escape(re.sub(r"[.\-]", "", self.underlying)) + r"[0-9]?",
+                                    re.sub(r"[.\-]", "", match[1] + match[2]))
                 or match[3] != self.expiry.strftime("%y%m%d")):
             raise ContractError("Option identity mismatch.")
         return match
