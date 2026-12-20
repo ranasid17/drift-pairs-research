@@ -10,7 +10,8 @@ Close any other Drift service first. This bundle uses port 8765.
 
 Enter your Massive key in the browser to download daily bars. Choose a ticker,
 dates and price basis. Review the request and select Download and save.
-Use Export Parquet to save a copy outside Docker. Disconnect after use.
+For options, discover a chain and preview the request before downloading.
+Export Parquet or an options ZIP from Saved data. Disconnect after use.
 
 Double-click Stop Drift.bat when finished. Closing the tab leaves Drift running.
 Start again and open Saved data without a key. Downloads live in the Docker
