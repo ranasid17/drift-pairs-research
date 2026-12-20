@@ -23,7 +23,7 @@ header{background:var(--surface);border-bottom:1px solid var(--border)}
 .shell,.line,.controls,nav,.actions{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
 .shell,.line{justify-content:space-between}
 .shell h1{font-size:1.6rem;letter-spacing:-.045em;margin:0}
-.shell label{display:flex;align-items:center;font-size:.88rem}
+.shell label{display:flex;flex-direction:row;align-items:center;font-size:.88rem}
 nav{gap:.25rem}
 nav a{color:var(--muted);text-decoration:none;border-radius:5px;padding:.52rem .75rem;font-weight:600}
 nav a[aria-current="page"]{color:var(--accent);background:var(--tint)}
@@ -41,17 +41,19 @@ p[role="alert"]:empty,p[role="status"]:empty{margin:0}
 h2[tabindex="-1"],h3[tabindex="-1"]{scroll-margin-top:1rem}
 a{color:var(--accent)}
 button,input,select,.button-link{font:inherit;border-radius:5px;padding:.5rem .75rem;min-height:42px}
-input,select{background:var(--surface);color:var(--text);border:1px solid var(--control)}
+select{appearance:none;line-height:1.5;padding-right:2rem;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+option{font:inherit}
+input,select{font-family:inherit;font-size:1rem;font-weight:400;height:44px;background-color:var(--surface);color:var(--text);border:1px solid var(--control)}
 button,.button-link{background:var(--accent);color:var(--on-accent);cursor:pointer;border:1px solid transparent;font-weight:600}
 .button-link{display:inline-flex;align-items:center;text-decoration:none}
 button.secondary,.button-link.secondary{background:var(--surface);color:var(--text);border-color:var(--control)}
 button:hover:not(:disabled),.button-link:hover{filter:brightness(.91)}
 button:disabled{cursor:default;opacity:.66}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-label{display:inline-grid;gap:.25rem;font-weight:560;font-size:.9rem}
+label{display:flex;flex-direction:column;gap:.25rem;font-weight:560;font-size:.9rem}
 .controls{align-items:end}
 .controls label{flex:1 1 145px;min-width:0}
-.controls input{width:100%;min-width:0}
+.controls input,.controls select{width:100%;min-width:0}
 #auth .credential-field{flex:1 1 240px;min-width:0}
 .credential-field label{margin-bottom:.25rem}
 .keybox{display:flex;gap:.4rem}
@@ -156,6 +158,13 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 .controls label{flex-basis:100%}
 .controls>button{width:100%}
 }
+#stock-builder,#option-builder,#lookup,#option-form,#option-fields{display:contents}
+#request-fields>label{flex:1 1 145px;min-width:0}
+#request-fields :is(p,.actions,#review,#opt-review,#opt-progress){flex-basis:100%}
+#request-fields{justify-content:flex-start}
+#request-fields.options-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+#request-fields.options-fields :is(p,.actions,#opt-review,#opt-progress){grid-column:1/-1}
+#request-error:empty,#opt-error:empty{display:none}
 #option-fields{border:0;margin:0;padding:0;min-width:0}
 #option-fields label{flex-basis:21%;min-width:145px}
 #option-fields select,#opt-explorer select{width:100%;min-width:0}
@@ -193,10 +202,13 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <div id="interrupted"></div>
 </section>
 <section id="builder" hidden>
-<div class="line"><h2>Daily price history</h2>
-<label>Asset type<select id="asset-type"><option value="stock">Stocks &amp; ETFs</option><option value="options">Options</option></select></label></div>
+<h2>Daily price history</h2>
+<p id="stock-help" class="muted">Enter up to 20 US stocks or ETFs separated by commas. Choose up to five years of daily bars. Both dates are included.</p>
+<p id="options-help" class="muted" hidden>Enter an underlying ticker, such as AAPL, NVDA or SPY. Review up to 48 contracts and 480 contract days. Narrow the strike range for larger chains. Daily option prices are unadjusted.</p>
+<div class="controls" id="request-fields">
+<label>Asset type<select id="asset-type"><option value="stock">Stocks &amp; ETFs</option><option value="options">Options</option></select></label>
 <div id="stock-builder">
-<p class="muted">Enter up to 20 US stocks or ETFs separated by commas. Choose up to five years of daily bars. Both dates are included.</p>
+
 <div id="update-mode" hidden><p id="update-note"></p><button class="secondary" id="exit-update">Start a new request</button></div>
 <form id="lookup" class="controls" novalidate>
 <label>Ticker<input id="symbol-input" aria-describedby="request-error" placeholder="AAPL, NVDA, SPY" maxlength="400" autocomplete="off" spellcheck="false"></label>
@@ -218,10 +230,10 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p class="muted">This preview expires in 10 minutes.</p><button id="download" type="button">Download and save</button></div>
 </div>
 <div id="option-builder" hidden>
-<p class="muted">Review up to 48 contracts and 480 contract days. Narrow the strike range for larger chains. Daily prices are unadjusted.</p>
+
 <form id="option-form">
 <fieldset class="controls" id="option-fields">
-<label>Underlying<select id="opt-symbol"><option>XOM</option><option>XLE</option></select></label>
+<label>Underlying ticker<input id="opt-symbol" required maxlength="16" placeholder="AAPL" autocomplete="off" spellcheck="false" value="XOM"></label>
 <label>Start date<input required type="date" id="opt-from"></label>
 <label>End date<input required type="date" id="opt-to"></label>
 <label>Expiration<input required type="date" id="opt-expiry"></label>
@@ -231,14 +243,14 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <label>Maximum strike ($)<input type="number" step="any" min="0" id="opt-high" placeholder="Any"></label>
 <button id="opt-preview">Review options</button>
 </fieldset></form>
-<p id="opt-status" role="status"></p><p id="opt-error" class="problem" role="alert"></p>
-<div id="opt-review" class="coverage-panel" hidden><h3>Options preview</h3><p id="opt-estimate"></p>
+<table id="opt-progress" aria-label="Options progress" hidden><tbody><tr><th scope="row">Progress</th><td id="opt-status" role="status"></td></tr><tr><th scope="row">Session</th><td id="opt-progress-session">—</td></tr><tr><th scope="row">Expiration</th><td id="opt-progress-expiry">—</td></tr></tbody></table><p id="opt-error" class="problem" role="alert"></p>
+<div id="opt-review" class="coverage-panel" hidden><h3>Options preview</h3><table aria-label="Options request details"><tbody id="opt-estimate"></tbody></table>
 <details><summary>Selected contracts</summary><div class="scroll" id="opt-selection"></div></details>
 <button id="opt-download">Download and save options</button></div>
 <div class="actions"><button id="opt-pause" class="secondary" hidden>Pause</button>
 <button id="opt-resume" hidden>Resume options</button><button id="opt-cancel" class="secondary" hidden>Cancel options</button>
 <a id="opt-open" hidden>Open saved options</a></div>
-</div></section>
+</div></div></section>
 <section id="activity" hidden>
 <h2 id="activity-title" tabindex="-1">Download progress</h2>
 <table id="activity-details" aria-label="Download progress details"><tbody id="active-request"></tbody><tbody id="download-status"></tbody></table>
