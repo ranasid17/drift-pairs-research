@@ -35,14 +35,16 @@ class SessionAdapter:
 
 def schedule(data):
     first, last = date.fromisoformat(data['start']), date.fromisoformat(data['end'])
-    expiries = sorted({date.fromisoformat(value) for value in data['expiries']})
+    expiries = sorted({date.fromisoformat(value) for value in data.get('expiries', [])})
+    if 'expiries' in data and not expiries:
+        raise ValueError()
     if (not isinstance(data['symbol'], str) or not re.fullmatch(r'[A-Z0-9]{1,10}(?:[.\-][A-Z0-9]{1,5})?', data['symbol'])
             or not 0 <= (last-first).days <= 92
             or not date(2014, 6, 2) <= first <= last < datetime.now(EASTERN).date()
-            or not 1 <= len(expiries) <= 4 or any(e < first or e.year > 2099 for e in expiries)):
+            or len(expiries) > 4 or any(e < first or e.year > 2099 for e in expiries)):
         raise ValueError()
-    requests = [dict(symbol=data['symbol'], session=str(day), expiry=str(expiry))
-                for day in scheduled_sessions(first, last) for expiry in expiries if day <= expiry]
+    requests = [dict(symbol=data['symbol'], session=str(day), expiry=str(expiry) if expiry else None)
+                for day in scheduled_sessions(first, last) for expiry in expiries or [None] if expiry is None or day <= expiry]
     if not 1 <= len(requests) <= 64:
         raise InputError('RANGE', 'Choose a range covering 1 to 64 session and expiration pairs.')
     return requests
@@ -102,16 +104,31 @@ def perform(root, action, data, access):
         return {'requests': schedule(data)}
     if action == 'discover':
         selection = Selection(data['symbol'], date.fromisoformat(data['session']),
-                              date.fromisoformat(data['expiry']))
+                              date.fromisoformat(data['expiry']) if data['expiry'] is not None else None)
         result = acquire(root, selection, **access)
         if result['status'] not in ('observed', 'empty'):
-            raise InputError('DISCOVERY', 'Could not retrieve listings. Check options access and retry.')
+            if result.get('http_status') == 429:
+                raise InputError('THROTTLED', 'Massive rate limit reached. Wait and retry to resume.')
+            if result.get('http_status') in (401, 403):
+                raise InputError('ACCESS', 'Check your Massive key and options access.')
+            raise InputError('DISCOVERY', 'Incomplete listings. Retry to resume, or shorten the range.')
+        if selection.expiry is None:
+            _, rows = read_chain(Store(root), result['snapshot'])
+            result['listings'] = [[r['expiration'], r['right'], r['strike'], r['ticker']] for r in rows]
         return result
     if action == 'preview':
         if not isinstance(data['chains'], list) or not 1 <= len(data['chains']) <= 64:
             raise ValueError()
         store = Store(root)
         listings = [read_chain(store, snapshot) for snapshot in data['chains']]
+        if any(selection.expiry is None for selection, _ in listings):
+            expected = schedule({k: data[k] for k in ('symbol', 'start', 'end')})
+            actual = [dict(symbol=s.underlying, session=str(s.session), expiry=None)
+                      for s, _ in listings if s.expiry is None]
+            if actual != expected or len(actual) != len(listings):
+                raise InputError('INCOMPLETE', 'Finish finding listings for the selected dates.')
+            if not any(rows for _, rows in listings):
+                raise InputError('NO_LISTINGS', 'No options listed. Check the ticker or change the dates.')
         if listings and not any(rows for _, rows in listings):
             names = ', '.join(sorted({selection.underlying for selection, _ in listings}))
             expiries = ', '.join(sorted({str(selection.expiry) for selection, _ in listings}))
@@ -122,7 +139,8 @@ def perform(root, action, data, access):
                              'Choose an expiration listed for this underlying during the requested dates.')
         try:
             return save_plan(root, data['chains'], right=data['right'],
-                             strike_min=data['low'] or None, strike_max=data['high'] or None)
+                             strike_min=data['low'] or None, strike_max=data['high'] or None,
+                             expiries=data.get('expiries'))
         except ContractError as error:
             raise InputError('FILTERS', str(error)) from None
     if action == 'start':
@@ -176,7 +194,7 @@ def handle(app, env, session_id, action):
             if action == 'start' and (not app.session.get('option_plan')
                                       or app.session['option_plan'] != data['plan']):
                 raise InputError('INVALID_PREVIEW', 'Review the options request again.')
-            if action in ('discover', 'preview'):
+            if action in ('schedule', 'discover', 'preview'):
                 app.session.pop('option_plan', None)
             connection.busy = True
         try:

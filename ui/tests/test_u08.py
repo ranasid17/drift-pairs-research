@@ -14,6 +14,18 @@ from test_connection import ConnectionTests
 
 
 class DownloadFlowTests(ConnectionTests):
+    def test_historical_discovery_requires_complete_sessions(self):
+        self.connect()
+        query = dict(symbol='XLE', start='2025-12-02', end='2025-12-03')
+        requests = self.call('options/schedule', query)[1]['requests']
+        chains = [self.call('options/discover', item)[1] for item in requests]
+        filters = dict(query, expiries=['2026-01-16'], low='90', high='90', right='both')
+        self.assertEqual(self.call('options/preview', dict(filters, chains=[chains[1]['snapshot']]))[0], 422)
+        status, preview = self.call('options/preview', dict(filters, chains=[c['snapshot'] for c in chains]))
+        self.assertEqual(status, 200)
+        self.assertEqual(preview['requests'], 2)
+        self.assertEqual({task['session'] for task in preview['tasks']}, {'2025-12-03'})
+
     def test_options_preview_recovery_and_offline_history(self):
         request = dict(symbol='XLE', session='2025-12-04', expiry='2025-12-19')
         self.assertEqual(self.call('options/discover', request)[0], 409)
