@@ -160,10 +160,10 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 }
 #stock-builder,#option-builder,#lookup,#option-form,#option-fields{display:contents}
 #request-fields>label{flex:1 1 145px;min-width:0}
-#request-fields :is(p,.actions,#review,#opt-review,#opt-progress){flex-basis:100%}
+#request-fields :is(p,.actions,#review,#opt-review,#opt-progress,#opt-counts){flex-basis:100%}
 #request-fields{justify-content:flex-start}
 #request-fields.options-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
-#request-fields.options-fields :is(p,.actions,#opt-review,#opt-progress){grid-column:1/-1}
+#request-fields.options-fields :is(p,.actions,#opt-review,#opt-progress,#opt-counts){grid-column:1/-1}
 #request-error:empty,#opt-error:empty{display:none}
 #option-fields{border:0;margin:0;padding:0;min-width:0}
 #option-fields label{flex-basis:21%;min-width:145px}
@@ -204,7 +204,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <section id="builder" hidden>
 <h2>Daily price history</h2>
 <p id="stock-help" class="muted">Enter up to 20 US stocks or ETFs separated by commas. Choose up to five years of daily bars. Both dates are included.</p>
-<p id="options-help" class="muted" hidden>Enter an underlying ticker, such as AAPL, NVDA or SPY. Review up to 48 contracts and 480 contract days. Narrow the strike range for larger chains. Daily option prices are unadjusted.</p>
+<p id="options-help" class="muted" hidden>Enter a ticker and dates, then choose Find listings. Each session may take several requests. Choose up to two expirations, 48 contracts and 480 contract days. Daily option prices are unadjusted.</p>
 <div class="controls" id="request-fields">
 <label>Asset type<select id="asset-type"><option value="stock">Stocks &amp; ETFs</option><option value="options">Options</option></select></label>
 <div id="stock-builder">
@@ -236,13 +236,16 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <label>Underlying ticker<input id="opt-symbol" required maxlength="16" placeholder="AAPL" autocomplete="off" spellcheck="false" value="XOM"></label>
 <label>Start date<input required type="date" id="opt-from"></label>
 <label>End date<input required type="date" id="opt-to"></label>
-<label>Expiration<input required type="date" id="opt-expiry"></label>
-<label>Second expiration (optional)<input type="date" id="opt-second"></label>
+<button type="button" id="opt-find">Find listings</button>
+<label>Expiration<select required disabled id="opt-expiry"><option value="">Find listings first</option></select></label>
+<label>Second expiration (optional)<select id="opt-second" disabled><option value="">None</option></select></label>
 <label>Contracts<select id="opt-right"><option value="both">Calls and puts</option><option value="call">Calls</option><option value="put">Puts</option></select></label>
-<label>Minimum strike ($)<input type="number" step="any" min="0" id="opt-low" placeholder="Any"></label>
-<label>Maximum strike ($)<input type="number" step="any" min="0" id="opt-high" placeholder="Any"></label>
-<button id="opt-preview">Review options</button>
+<label>Minimum strike ($)<select id="opt-low" disabled><option value="">Any</option></select></label>
+<label>Maximum strike ($)<select id="opt-high" disabled><option value="">Any</option></select></label>
+<button id="opt-preview" disabled>Review options</button>
 </fieldset></form>
+<button type="button" id="opt-stop" hidden>Stop after this session</button>
+<table id="opt-counts" hidden aria-live="polite" aria-label="Current selection"><tbody id="opt-summary"></tbody></table>
 <table id="opt-progress" aria-label="Options progress" hidden><tbody><tr><th scope="row">Progress</th><td id="opt-status" role="status"></td></tr><tr><th scope="row">Session</th><td id="opt-progress-session">—</td></tr><tr><th scope="row">Expiration</th><td id="opt-progress-expiry">—</td></tr></tbody></table><p id="opt-error" class="problem" role="alert"></p>
 <div id="opt-review" class="coverage-panel" hidden><h3>Options preview</h3><table aria-label="Options request details"><tbody id="opt-estimate"></tbody></table>
 <details><summary>Selected contracts</summary><div class="scroll" id="opt-selection"></div></details>

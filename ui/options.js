@@ -1,7 +1,7 @@
 (() => {
   const api = window.optionsApi;
   let plan, job, busy = false, pause = false, generation = 0;
-  let chains = [], selectionKey, history = [], revision = 0, libraryRevision = 0;
+  let chains = [], sessions = [], history = [], revision = 0, libraryRevision = 0;
   const status = $('opt-status');
   const unique = values => [...new Set(values)].sort();
   const price = value => value == null ? '—' : '$' + Number(value).toLocaleString('en-US',
@@ -40,10 +40,97 @@
   window.addEventListener('drift-connection', () => {
     generation++;
     busy = false;
-    chains = [];
+    clearListings();
     reset();
   });
-  $('option-form').oninput = reset;
+  const query = () => ({symbol: $('opt-symbol').value.trim().toUpperCase(),
+    start: $('opt-from').value, end: $('opt-to').value});
+  const expiries = () => [$('opt-expiry').value, $('opt-second').value].filter(Boolean);
+  const dates = new Map();
+
+  function clearListings() {
+    chains = [];
+    sessions = [];
+    dates.clear();
+    $('opt-find').textContent = 'Find listings';
+    $('opt-stop').hidden = $('opt-counts').hidden = true;
+    $('opt-preview').disabled = true;
+    for (const [key, label] of [['expiry','Find listings first'], ['second','None'], ['low','Any'], ['high','Any']]) {
+      $('opt-' + key).replaceChildren(new Option(label, ''));
+      $('opt-' + key).disabled = true;
+    }
+  }
+
+  function optionsForDates(except) {
+    return [...dates.keys()].sort().filter(date => date !== except).map(date =>
+      new Option(date + ' (' + dates.get(date).size + '/' + sessions.length + ' sessions)', date));
+  }
+
+  function summarize() {
+    const selected = expiries();
+    const first = $('opt-expiry').value;
+    const right = $('opt-right').value;
+    const low = Number($('opt-low').value), high = Number($('opt-high').value || Infinity);
+    const tickers = new Set(), coverage = [];
+    let days = 0, pairs = 0;
+    const matches = new Map(selected.map(date => [date, 0]));
+    for (const date of selected) {
+      const listed = [...dates.get(date)];
+      coverage.push([date, listed.length + ' of ' + sessions.length + ' sessions listed, ' +
+        listed[0] + ' through ' + listed.at(-1)]);
+      pairs += sessions.filter(day => day.session <= date).length;
+    }
+    for (const chain of chains) {
+      for (const [date, side, strike, ticker] of chain.listings) {
+        if (!selected.includes(date) || (right !== 'both' && right !== side) || strike < low || strike > high) continue;
+        matches.set(date, matches.get(date) + 1);
+        tickers.add(ticker);
+        days++;
+      }
+    }
+    coverage.forEach(row => { row[1] += ', ' + matches.get(row[0]) + ' matching contract days'; });
+    $('opt-counts').hidden = !first;
+    renderRows('opt-summary', [...coverage, ['Contracts', tickers.size + ' of 48'],
+      ['Contract days', days + ' of 480'], ['Session and expiration pairs', pairs + ' of 64'],
+      ['Estimated price requests', days]]);
+    const error = !first ? '' : low > high ? 'Minimum strike exceeds maximum strike.' :
+      pairs > 64 ? 'Shorten the dates or remove the second expiration to stay within 64 pairs.' :
+      [...matches.values()].includes(0) ? 'An expiration has no matches. Widen the strikes, change sides or remove it.' :
+      tickers.size > 48 || days > 480 ? 'Narrow the strikes or dates to stay within 48 contracts and 480 contract days.' : '';
+    $('opt-error').textContent = error;
+    $('opt-preview').disabled = !first || Boolean(error);
+  }
+
+  function updateFilters() {
+    const first = $('opt-expiry').value, second = $('opt-second').value;
+    $('opt-second').replaceChildren(new Option('None', ''), ...optionsForDates(first));
+    if (first && first !== second) $('opt-second').value = second;
+    $('opt-second').disabled = !first || dates.size < 2;
+    const selected = expiries(), right = $('opt-right').value;
+    const strikes = new Set();
+    for (const chain of chains) {
+      for (const [date, side, strike] of chain.listings) {
+        if (selected.includes(date) && (right === 'both' || side === right)) strikes.add(Number(strike));
+      }
+    }
+    for (const id of ['opt-low','opt-high']) {
+      $(id).disabled = !first;
+      $(id).replaceChildren(new Option('Any', ''), ...[...strikes].sort((a,b) => a-b).map(s => new Option(price(s), s)));
+    }
+    summarize();
+  }
+
+  $('option-form').oninput = event => {
+    reset();
+    const id = event.target.id;
+    if (['opt-symbol','opt-from','opt-to'].includes(id)) {
+      if (busy) { generation++; busy = false; controls(); }
+      clearListings();
+    } else if (dates.size) {
+      if (['opt-low','opt-high'].includes(id)) summarize();
+      else updateFilters();
+    }
+  };
 
   async function execute(task) {
     if (busy) return;
@@ -74,28 +161,56 @@
     }
   }
 
-  $('option-form').onsubmit = event => {
-    event.preventDefault();
+  $('opt-stop').onclick = () => {
+    pause = true;
+    status.textContent = 'Stopping after this session…';
+  };
+  $('opt-find').onclick = () => {
     if (busy) return;
     reset();
+    if (sessions.length && chains.length === sessions.length) clearListings();
     execute(async request => {
-      const selection = {symbol: $('opt-symbol').value.trim().toUpperCase(), start: $('opt-from').value,
-        end: $('opt-to').value, expiries: unique([$('opt-expiry').value, $('opt-second').value].filter(Boolean))};
-      const key = JSON.stringify(selection);
-      if (selectionKey !== key) {
-        selectionKey = key;
-        chains = [];
+      const {requests} = await request('schedule', query());
+      sessions = requests;
+      $('opt-stop').hidden = false;
+      $('opt-find').textContent = 'Resume search';
+      try {
+        for (const item of requests.slice(chains.length)) {
+          $('opt-progress').hidden = false;
+          status.textContent = 'Checking listings ' + (chains.length + 1) + ' of ' + requests.length;
+          $('opt-progress-session').textContent = item.session;
+          $('opt-progress-expiry').textContent = 'All expirations';
+          chains.push(await request('discover', item));
+          if (pause && chains.length < requests.length) {
+            status.textContent = 'Stopped. Resume search to finish checking listings.';
+            return;
+          }
+        }
+      } finally {
+        $('opt-stop').hidden = true;
       }
-      const {requests} = await request('schedule', selection);
-      for (const item of requests.slice(chains.length)) {
-        $('opt-progress').hidden = false;
-        status.textContent = 'Checking listings ' + (chains.length + 1) + ' of ' + requests.length;
-        $('opt-progress-session').textContent = item.session;
-        $('opt-progress-expiry').textContent = item.expiry;
-        const result = await request('discover', item);
-        chains.push(result.snapshot);
-      }
-      const result = await request('preview', {chains, right: $('opt-right').value,
+      $('opt-progress').hidden = true;
+      $('opt-find').textContent = 'Refresh listings';
+      chains.forEach((chain, i) => {
+        for (const [date] of chain.listings) {
+          if (!dates.has(date)) dates.set(date, new Set());
+          dates.get(date).add(sessions[i].session);
+        }
+      });
+      if (!dates.size) throw Error('No options listed. Check the ticker or change the dates.');
+      $('opt-expiry').replaceChildren(new Option('Choose expiration', ''), ...optionsForDates());
+      $('opt-expiry').disabled = false;
+      requestAnimationFrame(() => $('opt-expiry').focus());
+    });
+  };
+
+  $('option-form').onsubmit = event => {
+    event.preventDefault();
+    if (busy || $('opt-preview').disabled) return;
+    reset();
+    execute(async request => {
+      const result = await request('preview', {...query(), expiries: expiries(),
+        chains: chains.map(c => c.snapshot), right: $('opt-right').value,
         low: $('opt-low').value, high: $('opt-high').value});
       plan = result.plan;
       status.textContent = '';
@@ -106,16 +221,7 @@
         ['Estimated size', Math.ceil(result.estimated_bytes / 1024) + ' KiB'],
         ['Minimum time', Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's plus network time and retries']
       ];
-      $('opt-estimate').replaceChildren(...details.map(([label, value]) => {
-        const row = document.createElement('tr');
-        const heading = document.createElement('th');
-        heading.scope = 'row';
-        heading.textContent = label;
-        const cell = document.createElement('td');
-        cell.textContent = value;
-        row.append(heading, cell);
-        return row;
-      }));
+      renderRows('opt-estimate', details);
       const table = document.createElement('table');
       const caption = document.createElement('caption');
       caption.textContent = 'Selected option contracts';
@@ -133,6 +239,19 @@
       requestAnimationFrame(() => $('opt-download').focus());
     });
   };
+
+  function renderRows(id, details) {
+      $(id).replaceChildren(...details.map(([label, value]) => {
+        const row = document.createElement('tr');
+        const heading = document.createElement('th');
+        heading.scope = 'row';
+        heading.textContent = label;
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(heading, cell);
+        return row;
+      }));
+  }
 
   async function download(request) {
     if (!job) {

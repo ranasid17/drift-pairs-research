@@ -73,6 +73,8 @@ def build(store, chains, *, right="both", strike_min=None, strike_max=None,
                           "ticker": ticker, "contract_id": row["contract_id"]})
     if not tasks or set(tickers) - selected:
         raise ContractError("No listed contracts match these dates, expiration and strike filters. Check the expiration date or widen the strike range.")
+    if dates and {task["expiry"] for task in tasks} != set(expiries):
+        raise ContractError("An expiration has no matches. Widen the strikes, change sides or remove it.")
     if len(selected) > MAX_CONTRACTS or len(tasks) > MAX_REQUESTS:
         raise ContractError(f"The selection matches {len(selected)} contracts and {len(tasks)} contract days. Narrow the strike range, choose calls or puts, or shorten the date range to stay within 48 contracts and 480 contract days.")
     filters = dict(right=right, strike_min=strike_min, strike_max=strike_max,
