@@ -19,14 +19,14 @@ def read_chain(store, snapshot):
     prefix, symbol, session, expiry, kind = partition.split("_")
     if prefix != "options-v1" or kind != "chain":
         raise ContractError("Expected a dated chain.")
-    selection = Selection(symbol.replace("-dot-", "."), date.fromisoformat(session), date.fromisoformat(expiry))
+    selection = Selection(symbol.replace("-dot-", "."), date.fromisoformat(session), None if expiry == "all" else date.fromisoformat(expiry))
     if selection.partition != partition:
         raise ContractError("Chain selection mismatch.")
     return selection, reconstruct(selection, snapshot, pages[partition])["option_contracts"]
 
 
 def build(store, chains, *, right="both", strike_min=None, strike_max=None,
-          expiry_min=None, expiry_max=None, tickers=()):
+          expiry_min=None, expiry_max=None, tickers=(), expiries=None):
     if not 1 <= len(chains) <= 64 or right not in ("both", "call", "put"):
         raise ContractError("Invalid chain selection.")
     low = Decimal(strike_min) if strike_min is not None else Decimal(0)
@@ -35,6 +35,14 @@ def build(store, chains, *, right="both", strike_min=None, strike_max=None,
         raise ContractError("Minimum strike must be a finite nonnegative number no greater than the maximum strike.")
     start = date.fromisoformat(expiry_min) if expiry_min else date.min
     end = date.fromisoformat(expiry_max) if expiry_max else date.max
+    dates = set()
+    if expiries is not None:
+        if not isinstance(expiries, list) or not 1 <= len(expiries) <= 2:
+            raise ContractError("Choose one or two expirations.")
+        dates = {date.fromisoformat(value) for value in expiries}
+        if len(dates) != len(expiries):
+            raise ContractError("Choose distinct expirations.")
+    pairs = 0
     seen = set()
     selected = set()
     tasks = []
@@ -43,9 +51,15 @@ def build(store, chains, *, right="both", strike_min=None, strike_max=None,
         if selection in seen:
             raise ContractError("Choose one revision per chain.")
         seen.add(selection)
-        if not start <= selection.expiry <= end:
-            continue
+        if (selection.expiry is None) != bool(dates):
+            raise ContractError("Select expirations for historical listings.")
+        pairs += sum(selection.session <= expiry for expiry in dates)
+        if pairs > 64:
+            raise ContractError("Shorten the range to 64 session and expiration pairs or fewer.")
         for row in contracts:
+            expiry = date.fromisoformat(row["expiration"])
+            if not start <= expiry <= end or (dates and expiry not in dates):
+                continue
             ticker = row["ticker"]
             if tickers and ticker not in tickers:
                 continue
@@ -63,6 +77,8 @@ def build(store, chains, *, right="both", strike_min=None, strike_max=None,
         raise ContractError(f"The selection matches {len(selected)} contracts and {len(tasks)} contract days. Narrow the strike range, choose calls or puts, or shorten the date range to stay within 48 contracts and 480 contract days.")
     filters = dict(right=right, strike_min=strike_min, strike_max=strike_max,
                    expiry_min=expiry_min, expiry_max=expiry_max, tickers=sorted(set(tickers)))
+    if dates:
+        filters["expiries"] = sorted(expiries)
     return {"version": 1, "chains": sorted(chains), "filters": filters,
             "tasks": sorted(tasks, key=lambda t: (t["session"], t["ticker"]))}
 

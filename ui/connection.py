@@ -118,6 +118,14 @@ class FixtureAdapter:
         if '/v3/reference/options/contracts' in url:
             params = parse_qs(urlsplit(url).query)
             symbol = params['underlying_ticker'][0]
+            if 'expiration_date' not in params:
+                rows = []
+                for expiry in ('2025-12-05', '2025-12-19', '2026-01-16'):
+                    if expiry == '2026-01-16' and params['as_of'][0] < '2025-12-03':
+                        continue
+                    page = self.send(url + '&expiration_date=' + expiry, headers, **options)
+                    rows.extend(json.loads(page.body)['results'])
+                return Response(200, {}, json.dumps({'status': 'OK', 'results': rows}).encode())
             expiry = date.fromisoformat(params['expiration_date'][0])
             day = date.fromisoformat(params['as_of'][0])
             rows = []

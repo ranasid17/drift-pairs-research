@@ -63,6 +63,24 @@ class Options(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Selection(symbol, DAY, DAY)
 
+    def test_all_expirations_replay_and_filter(self):
+        from drift_data.option_plan import save_plan, load_plan
+        from drift_data.storage.store import Store
+        selection = Selection("XOM", DAY, None)
+        later = dict(ROW, ticker=CALL.replace("251205", "251219"), expiration_date="2025-12-19")
+        result = self.fetch(selection, response([ROW], next_url=NEXT), response([later]))
+        self.assertNotIn("expiration_date", self.adapter.send.call_args_list[0].args[0])
+        chains = [result["snapshot"]]
+        preview = save_plan(self.root, chains, expiries=["2025-12-19"])
+        self.assertEqual([t["ticker"] for t in load_plan(Store(self.root), preview["plan"])["tasks"]],
+                         [later["ticker"]])
+        with self.assertRaises(ContractError):
+            save_plan(self.root, chains, expiries=["2025-12-19"] * 2)
+        failed = self.fetch(selection, response([ROW], next_url=NEXT), response([dict(later, ticker=CALL)]))
+        self.assertEqual(failed["status"], "invalid_response")
+        with self.assertRaises(StorageError):
+            Store(self.root).read_snapshot(failed["snapshot"])
+
     def test_dated_pagination_replay_integrity(self):
         put = dict(ROW, ticker=CALL.replace("C", "P"), contract_type="put")
         result = self.fetch(CHAIN, response([ROW], next_url=NEXT), response([put]))

@@ -29,16 +29,18 @@ OPTION = re.compile(r"O:([A-Z][A-Z0-9.\-]{0,14}?)([0-9]?)([0-9]{6})([CP])([0-9]{
 class Selection:
     underlying: str
     session: date
-    expiry: date
+    expiry: date | None
     contract: str | None = None
 
     def __post_init__(self):
         if (not isinstance(self.underlying, str)
                 or not re.fullmatch(r"[A-Z0-9]{1,10}(?:[.\-][A-Z0-9]{1,5})?", self.underlying)):
             raise ValueError("Unsupported underlying.")
-        if not 2000 <= self.expiry.year <= 2099:
+        if self.expiry is not None and not 2000 <= self.expiry.year <= 2099:
             raise ValueError("Unsupported expiry century.")
         if self.contract is not None:
+            if self.expiry is None:
+                raise ValueError("Contract expiry required.")
             self.match(self.contract)
             if self.session > self.expiry:
                 raise ValueError("Expired contract.")
@@ -58,7 +60,7 @@ class Selection:
         contract = self.contract
         if contract and "." in contract:
             contract = digest(contract.encode())[:32]
-        return f"options-v1_{symbol}_{self.session}_{self.expiry}_{contract or 'chain'}".replace(":", "-")
+        return f"options-v1_{symbol}_{self.session}_{self.expiry or 'all'}_{contract or 'chain'}".replace(":", "-")
 
     @property
     def path(self):
@@ -71,7 +73,8 @@ class Selection:
         if self.contract:
             return {"adjusted": "false", "limit": "1"}
         return {"underlying_ticker": self.underlying, "as_of": str(self.session),
-                "expiration_date": str(self.expiry), "expired": "false", "limit": "1000"}
+                **({"expiration_date": str(self.expiry)} if self.expiry else {}),
+                "expired": "false", "limit": "1000"}
 
     @property
     def url(self):
@@ -79,6 +82,11 @@ class Selection:
 
 
 def terms(selection, row):
+    if selection.expiry is None:
+        expiry = row.get("expiration_date")
+        if not isinstance(expiry, str):
+            raise ContractError("Missing expiration.")
+        selection = Selection(selection.underlying, selection.session, date.fromisoformat(expiry))
     ticker = row.get("ticker")
     match = selection.match(ticker)
     strike = row.get("strike_price")

@@ -40,7 +40,7 @@ def reconcile(store, plan):
                 if (day, row["contract_id"]) in selected:
                     flags.append(["unsupported_terms", day, row["ticker"]])
                 continue
-            if selection.underlying == "XLE" and selection.expiry.isoformat() >= EFFECTIVE:
+            if selection.underlying == "XLE" and row["expiration"] >= EFFECTIVE:
                 if day == BEFORE:
                     source.append(row)
                 if day == EFFECTIVE:
