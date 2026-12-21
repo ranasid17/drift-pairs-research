@@ -153,6 +153,8 @@ async function run() {
     assert.equal(await page.locator('#dataset-rows tr').count(), 501);
     assert.equal(await page.locator('#dataset-chart circle').count(), 501);
     await page.selectOption('#chart-type', 'candles');
+    assert.equal(await page.locator('#chart-description').innerText(), 'Daily candles');
+    assert.equal(await page.locator('.candle-explanation:visible').count(), 3);
     const candles = page.locator('#dataset-chart .candle');
     assert.equal(await candles.count(), 501);
     assert.equal(await page.locator('#dataset-chart .volume').count(), 501);
@@ -175,6 +177,7 @@ async function run() {
     assert.equal(await candles.count(), 1);
     await page.click('#chart-reset');
     await page.selectOption('#chart-type', 'line');
+    assert.equal(await page.locator('.candle-explanation:visible').count(), 0);
     assert.equal(await page.locator('#dataset-chart circle').count(), 501);
     const table = page.locator('#dataset-table');
     assert(await table.evaluate(el => {

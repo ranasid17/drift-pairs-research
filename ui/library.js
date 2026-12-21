@@ -218,7 +218,8 @@
     chart.setAttribute('aria-label', title);
     $('dataset-chart-label').textContent = title + ' · ' + bars[0].session_date + ' to ' + bars.at(-1).session_date;
     $('chart-details').hidden = false;
-    $('chart-description').textContent = (candles ? 'Daily candles · Blue hollow bodies mean close ≥ open. Red filled bodies mean close < open. Wicks show the session high and low.' : 'Daily close') + ' · USD · Volume below';
+    $('chart-description').textContent = candles ? 'Daily candles' : 'Daily close';
+    document.querySelectorAll('.candle-explanation').forEach(row => { row.hidden = !candles; });
     $('chart-basis').textContent = priceBasis;
     renderDateRange($('chart-range'), bars[0].session_date, bars.at(-1).session_date);
     const minimum = Math.min(...prices), maximum = Math.max(...prices);

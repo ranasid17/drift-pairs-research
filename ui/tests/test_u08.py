@@ -43,6 +43,20 @@ class DownloadFlowTests(ConnectionTests):
         self.assertEqual(self.call('options/../config')[0], 422)
         self.assertEqual(self.call('datasets')[1]['items'], [])
 
+    def test_empty_options_listings_are_distinct_from_strike_filters(self):
+        self.connect()
+        empty = Response(200, {}, b'{"status":"OK","results":[]}')
+        with patch.object(FixtureAdapter, 'send', return_value=empty):
+            status, chain = self.call('options/discover',
+                                     dict(symbol='XOM', session='2026-11-18', expiry='2027-01-07'))
+        self.assertEqual(status, 200)
+        status, result = self.call('options/preview',
+                                  dict(chains=[chain['snapshot']], right='both', low='', high=''))
+        self.assertEqual(status, 422)
+        self.assertEqual(result['error']['code'], 'NO_LISTINGS')
+        self.assertIn('2027-01-07', result['error']['message'])
+        self.assertIn('1 session and expiration checks', result['error']['message'])
+
     def test_provider_outcomes_do_not_publish_incomplete_data(self):
         import json
         responses = {
