@@ -35,13 +35,25 @@ async function run() {
     await field('opt-symbol').fill('XLE');
     await field('opt-from').fill('2025-12-02');
     await field('opt-to').fill('2025-12-03');
-    await field('opt-expiry').fill('2025-12-19');
-    await field('opt-second').fill('2025-12-05');
-    await field('opt-low').fill('90');
-    await field('opt-high').fill('90');
+    let searches = 0;
+    await page.route('**/options/discover', async route => {
+      searches++;
+      if (searches === 1) await field('opt-stop').click();
+      await route.continue();
+    });
+    await field('opt-find').press('Enter');
+    await field('opt-status').getByText(/Stopped/).waitFor();
+    assert.equal(await field('opt-preview').isDisabled(), true);
+    await field('opt-find').press('Enter');
+    await field('opt-expiry').selectOption('2025-12-19');
+    assert.match(await field('opt-expiry').innerText(), /2026-01-16 .1.2 sessions/);
+    await field('opt-second').selectOption('2025-12-05');
+    await field('opt-low').selectOption('90');
+    await field('opt-high').selectOption('90');
     await field('opt-preview').press('Enter');
     await page.locator('#opt-download:visible, #opt-error:not(:empty)').first().waitFor();
     assert.equal(await field('opt-error').textContent(), '');
+    assert.equal(searches, 2);
     assert.match(await field('opt-estimate').innerText(), /Contracts\s+4\s+Daily requests\s+8/);
     await field('opt-download').press('Enter');
     await field('opt-pause').click();
@@ -84,14 +96,14 @@ async function run() {
     await field('opt-symbol').fill('aapl');
     await field('opt-from').fill('2025-12-02');
     await field('opt-to').fill('2025-12-02');
-    await field('opt-expiry').fill('2025-12-19');
-    await field('opt-second').fill('');
-    await field('opt-low').fill('9999');
-    await field('opt-high').fill('9999');
-    await field('opt-preview').click();
-    await field('opt-error').getByText(/No listed contracts match/).waitFor();
-    await field('opt-low').fill('110');
-    await field('opt-high').fill('110');
+    await field('opt-find').press('Enter');
+    await field('opt-expiry').selectOption('2025-12-19');
+    await field('opt-low').selectOption('115');
+    await field('opt-high').selectOption('105');
+    assert.equal(await field('opt-preview').isDisabled(), true);
+    await field('opt-low').selectOption('110');
+    await field('opt-high').selectOption('110');
+    assert.match(await field('opt-summary').innerText(), /Estimated price requests\s+2/);
     await field('opt-preview').click();
     await field('opt-download').waitFor();
     assert.equal(await field('opt-error').textContent(), '');
@@ -106,6 +118,10 @@ async function run() {
     const aaplVerified = JSON.parse(execFileSync(process.env.PYTHON || 'python',
       ['-m', 'drift_data', 'options-verify', '--bundle', aaplMoved]));
     assert.equal(aaplVerified.rows.option_daily_bars, 2);
+    await page.locator('nav a[href="#new"]').click();
+    await field('opt-symbol').fill('NVDA');
+    assert.equal(await field('opt-expiry').isDisabled(), true);
+    assert.equal(await field('opt-preview').isDisabled(), true);
     assert.deepEqual(errors, []);
   } finally {
     server.kill();

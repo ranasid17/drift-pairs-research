@@ -81,6 +81,35 @@ class Options(unittest.TestCase):
         with self.assertRaises(StorageError):
             Store(self.root).read_snapshot(failed["snapshot"])
 
+    def test_discovery_limit_boundaries(self):
+        from datetime import timedelta
+        from drift_data.option_plan import build
+
+        expiry = "2026-03-20"
+        def plan(days, count, dates=None, extra=False):
+            def chain(store, index):
+                selection = Selection("XOM", DAY + timedelta(days=index), None)
+                rows = [dict(ticker=f"contract-{i}", strike="110", right="call",
+                             expiration=expiry, contract_id=str(i))
+                        for i in range(count + int(extra and index == 0))]
+                if dates and index == 0:
+                    rows[0]["expiration"] = dates[1]
+                return selection, rows
+            with patch("drift_data.option_plan.read_chain", side_effect=chain):
+                return build(None, list(range(days)), expiries=dates or [expiry])
+
+        self.assertEqual(len(plan(10, 48)["tasks"]), 480)
+        with self.assertRaisesRegex(ContractError, "49 contracts"):
+            plan(1, 49)
+        with self.assertRaisesRegex(ContractError, "481 contract days"):
+            plan(12, 40, extra=True)
+        dates = [expiry, "2026-03-27"]
+        self.assertEqual(len(plan(32, 1, dates)["tasks"]), 32)
+        with self.assertRaisesRegex(ContractError, "no matches"):
+            plan(1, 1, dates)
+        with self.assertRaisesRegex(ContractError, "64 session"):
+            plan(33, 1, dates)
+
     def test_dated_pagination_replay_integrity(self):
         put = dict(ROW, ticker=CALL.replace("C", "P"), contract_type="put")
         result = self.fetch(CHAIN, response([ROW], next_url=NEXT), response([put]))

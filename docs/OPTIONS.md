@@ -1,12 +1,23 @@
 # Historical option discovery
 
-The download form accepts an underlying ticker such as AAPL, NVDA or SPY.
-Drift queries dated provider listings for the entered symbol. Available
-contracts and historical access depend on the provider and subscription.
-Existing XOM/XLE snapshots and reviewed XLE split mappings remain readable.
-Enter a narrower strike range or shorter date range when the preview reports
-more than 48 contracts or 480 contract days. A no-match result means the dated
-listings did not match the expiration and strike filters.
+In the development build, choose **Options**, enter a ticker and completed
+dates, then select **Find listings**. The published beta.3 uses manual dates.
+Drift reads up to ten pages per session. Stop after a session and resume
+in the same connected form. Changing ticker or dates starts a new search.
+A failed page leaves that session incomplete. Retry before reviewing.
+
+Pick one or two expirations. The session counts show when the provider
+listed each expiration. An expiration can appear midway through the range.
+Choose calls, puts or both and optional inclusive strike bounds. The counts
+update locally using the saved listings. A session contributes one pair
+per chosen expiration that has not yet passed, even before its first listing.
+Stay within 64 pairs, 48 distinct tickers and 480 listed contract days.
+
+For a small example, find XOM on December 18, 2026. Choose January 15, 2027
+if available and set both strikes to $120. Review the two contract tickers
+before confirming. A listing does not guarantee a daily bar. Open the saved
+chain to check missing bars and export the Parquet ZIP. Actual listings
+and pricing access depend on the subscription.
 
 Provider contract filters are documented in [Massive's contract reference](https://massive.com/docs/rest/options/contracts/all-contracts).
 

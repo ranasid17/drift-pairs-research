@@ -20,7 +20,7 @@ Before the meeting, start Docker Desktop, open Drift and save a short stock samp
 1. In **New download**, enter your own [Massive API key](https://massive.com/dashboard) and select **Connect**. Keep the key private when sharing your screen.
 2. Choose **Stocks & ETFs**, enter **AAPL**, and pick the last full trading week within your plan. Choose **Raw (unadjusted)**, then **Review request** and **Download and save**.
 3. Open **Saved data**, check the dates and coverage, and switch from **Close line** to **Candlesticks**. Choose **Export CSV** for a spreadsheet or **Export Parquet** for analysis.
-4. To try **Options**, start with one completed session, a listed expiration, **Calls**, and the same listed strike in both strike fields. Choose **Review options**. Check the request count before selecting **Download and save options**. Open the saved result to **Export Parquet ZIP**.
+4. To try **Options**, start with one completed session, choose **Find listings** on the development build (beta.3 uses manual entry), then select a listed expiration, **Calls**, and the same listed strike in both strike fields. Choose **Review options**. Check the request count before selecting **Download and save options**. Open the saved result to **Export Parquet ZIP**.
 
 ## Stop and reopen
 
