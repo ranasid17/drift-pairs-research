@@ -108,8 +108,18 @@ def perform(root, action, data, access):
             raise InputError('DISCOVERY', 'Could not retrieve listings. Check options access and retry.')
         return result
     if action == 'preview':
-        if not isinstance(data['chains'], list):
+        if not isinstance(data['chains'], list) or not 1 <= len(data['chains']) <= 64:
             raise ValueError()
+        store = Store(root)
+        listings = [read_chain(store, snapshot) for snapshot in data['chains']]
+        if listings and not any(rows for _, rows in listings):
+            names = ', '.join(sorted({selection.underlying for selection, _ in listings}))
+            expiries = ', '.join(sorted({str(selection.expiry) for selection, _ in listings}))
+            raise InputError('NO_LISTINGS',
+                             f'Massive returned no listed contracts for {names}, expiration {expiries}, '
+                             f'across {len(listings)} session and expiration checks. '
+                             'No strike filters were applied to those listings. '
+                             'Choose an expiration listed for this underlying during the requested dates.')
         try:
             return save_plan(root, data['chains'], right=data['right'],
                              strike_min=data['low'] or None, strike_max=data['high'] or None)
