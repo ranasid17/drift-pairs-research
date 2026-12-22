@@ -21,7 +21,7 @@ from ui.jobs import JobError, JobWorker
 from ui.connection import Connection, InputError, credential_for, defaults, reference, request_for, plan_download
 from ui.connection import FixtureAdapter
 from ui.download_store import read_download, DownloadError, UnpublishedDownload, coverage_runs
-from ui import library, options
+from ui import imports, library, options
 from drift_data.provider.transport import Policy
 
 UI_ROOT = Path(__file__).resolve().parent
@@ -163,6 +163,8 @@ class Application:
                     'idle_remaining': self.idle_seconds - (now - self.session['last']),
                     'preview_id': preview.identifier if preview and now < preview.expires else None,
                 })
+        if method == 'POST' and path.startswith('/api/v1/imports/') and not env.get('QUERY_STRING'):
+            return imports.handle(self, env, start, path.removeprefix('/api/v1/imports/'), session_id)
         if method == 'POST' and path in ('/api/v1/session/connect', '/api/v1/instruments/resolve',
                                          '/api/v1/downloads/preview'):
             return self.onboard(env, start, path, session_id)
@@ -423,7 +425,7 @@ def main(*, container=False):
         # Compose publishes only on host loopback. Keep Host and Origin validation on that address.
         host = '0.0.0.0' if container else '127.0.0.1'
         server = create_server(app, host=host, port=args.port, threads=4, connection_limit=32,
-                               channel_timeout=15, max_request_header_size=8192, max_request_body_size=16384,
+                               channel_timeout=15, max_request_header_size=8192, max_request_body_size=64 * 1024 * 1024 + 1,
                                expose_tracebacks=False, trusted_proxy=None)
     except OSError:
         jobs.close()

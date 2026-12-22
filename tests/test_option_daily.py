@@ -77,6 +77,8 @@ class DailyTests(unittest.TestCase):
         imported = datetime.fromisoformat("2026-01-01T00:00:00+00:00")
         data = export_bundle(self.root, job)
         portable = from_bundle(data, imported_at=imported)
+        from drift_data.option_import import safe_bundle
+        self.assertEqual(safe_bundle(data), from_bundle(data))
         self.assertEqual(portable.imported_at, imported)
         self.assertEqual(portable.selection, local.selection)
         self.assertEqual(portable.adjustments, local.adjustments)
