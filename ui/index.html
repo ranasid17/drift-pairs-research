@@ -163,9 +163,13 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 #request-fields :is(p,.actions,#review,#opt-review,#opt-progress,#opt-counts){flex-basis:100%}
 #request-fields{justify-content:flex-start}
 #request-fields.options-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
-#request-fields.options-fields :is(p,.actions,#opt-review,#opt-progress,#opt-counts){grid-column:1/-1}
+#request-fields.options-fields :is(p,.actions,.option-step,#opt-review,#opt-download-status){grid-column:1/-1}
+.option-step{min-width:0}
+.option-step h3{margin:0 0 .5rem;font-size:1rem}
+.option-step .controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.option-step .actions{margin-top:.75rem}
 #request-error:empty,#opt-error:empty{display:none}
-#option-fields{border:0;margin:0;padding:0;min-width:0}
+.option-step fieldset{border:0;margin:0;padding:0;min-width:0}
 #option-fields label{flex-basis:21%;min-width:145px}
 #option-fields select,#opt-explorer select{width:100%;min-width:0}
 #opt-selection{max-height:14rem;overflow:auto}
@@ -232,24 +236,37 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <div id="option-builder" hidden>
 
 <form id="option-form">
-<fieldset class="controls" id="option-fields">
+<div id="option-fields">
+<section class="option-step" aria-labelledby="opt-search-title">
+<h3 id="opt-search-title">Find historical listings</h3>
+<fieldset class="controls" id="opt-search-fields" aria-label="Underlying and dates">
 <label>Underlying ticker<input id="opt-symbol" required maxlength="16" placeholder="AAPL" autocomplete="off" spellcheck="false" value="XOM"></label>
 <label>Start date<input required type="date" id="opt-from"></label>
 <label>End date<input required type="date" id="opt-to"></label>
-<button type="button" id="opt-find">Find listings</button>
+</fieldset>
+<div class="actions"><button type="button" id="opt-find">Find listings</button>
+<button type="button" class="secondary" id="opt-stop" hidden>Stop search</button></div>
+<table id="opt-progress" aria-label="Listing search progress" hidden><tbody><tr><th scope="row">Progress</th><td id="opt-status" role="status"></td></tr><tr><th scope="row">Session</th><td id="opt-progress-session">—</td></tr></tbody></table>
+</section>
+<section class="option-step" id="opt-filters" aria-labelledby="opt-filters-title" hidden>
+<h3 id="opt-filters-title">Choose contracts</h3>
+<fieldset class="controls" id="opt-filter-fields" aria-label="Contract filters">
 <label>Expiration<select required disabled id="opt-expiry"><option value="">Find listings first</option></select></label>
 <label>Second expiration (optional)<select id="opt-second" disabled><option value="">None</option></select></label>
 <label>Contracts<select id="opt-right"><option value="both">Calls and puts</option><option value="call">Calls</option><option value="put">Puts</option></select></label>
 <label>Minimum strike ($)<select id="opt-low" disabled><option value="">Any</option></select></label>
 <label>Maximum strike ($)<select id="opt-high" disabled><option value="">Any</option></select></label>
-<button id="opt-preview" disabled>Review options</button>
-</fieldset></form>
-<button type="button" id="opt-stop" hidden>Stop after this session</button>
+</fieldset>
 <table id="opt-counts" hidden aria-live="polite" aria-label="Current selection"><tbody id="opt-summary"></tbody></table>
-<table id="opt-progress" aria-label="Options progress" hidden><tbody><tr><th scope="row">Progress</th><td id="opt-status" role="status"></td></tr><tr><th scope="row">Session</th><td id="opt-progress-session">—</td></tr><tr><th scope="row">Expiration</th><td id="opt-progress-expiry">—</td></tr></tbody></table><p id="opt-error" class="problem" role="alert"></p>
+<p id="opt-filter-error" class="problem" role="alert" hidden></p>
+<div class="actions"><button id="opt-preview" disabled>Review options</button></div>
+</section>
+</div></form>
+<p id="opt-error" class="problem" role="alert"></p>
 <div id="opt-review" class="coverage-panel" hidden><h3>Options preview</h3><table aria-label="Options request details"><tbody id="opt-estimate"></tbody></table>
 <details><summary>Selected contracts</summary><div class="scroll" id="opt-selection"></div></details>
 <button id="opt-download">Download and save options</button></div>
+<p id="opt-download-status" role="status" hidden></p>
 <div class="actions"><button id="opt-pause" class="secondary" hidden>Pause</button>
 <button id="opt-resume" hidden>Resume options</button><button id="opt-cancel" class="secondary" hidden>Cancel options</button>
 <a id="opt-open" hidden>Open saved options</a></div>
@@ -298,10 +315,12 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <div class="line"><h3 id="opt-title" tabindex="-1"></h3><div class="actions"><a class="button-link secondary" id="opt-export" hidden>Export Parquet ZIP</a>
 <button class="secondary" id="opt-underlying">Find underlying history</button></div></div>
 <p id="opt-coverage"></p>
+<p id="opt-no-bar-note" class="muted" hidden>A contract can be listed even when no trades qualify for a daily price bar on the selected date.</p>
+<p id="opt-adjustments" class="muted"></p>
 <div class="controls"><label>Session<select id="opt-session"></select></label><label>Expiration<select id="opt-term"></select></label></div>
 <div class="scroll"><table id="opt-table" aria-label="Option chain"><thead><tr><th>Call close</th><th>Call volume</th><th>Strike</th><th>Put close</th><th>Put volume</th></tr></thead><tbody id="opt-strikes"></tbody></table></div>
 <p class="muted">Choose a call or put to inspect its history. A dash means no value is available.</p>
-<div id="opt-detail" class="coverage-panel" hidden><h3 id="opt-contract" tabindex="-1"></h3><p id="opt-terms"></p>
+<div id="opt-detail" class="coverage-panel" hidden><h3 id="opt-contract" tabindex="-1"></h3><p id="opt-terms"></p><p id="opt-contract-no-bar" class="muted" hidden>A contract can be listed even when no trades qualify for a daily price bar on the selected date.</p>
 <canvas id="opt-chart" width="880" height="200" role="img" aria-label="Daily closes in dollars. Exact values follow in the table."></canvas>
 <div class="scroll"><table aria-label="Contract history"><thead><tr><th>Session</th><th>Close</th><th>Volume</th><th>Coverage</th></tr></thead><tbody id="opt-history"></tbody></table></div></div></div>
 <p id="dataset-status" role="status"></p>

@@ -23,6 +23,7 @@ async function run() {
     await page.goto(line.toString().trim().split(' ').pop());
     await field('key').fill('demo-connect');
     await field('key').press('Enter');
+    await field('from').waitFor();
     const controls = await page.locator('#theme, #download-basis, #asset-type, #from').evaluateAll(elements =>
       elements.map(element => {
         const style = getComputedStyle(element);
@@ -35,6 +36,7 @@ async function run() {
     await field('opt-symbol').fill('XLE');
     await field('opt-from').fill('2025-12-02');
     await field('opt-to').fill('2025-12-03');
+    assert.equal(await field('opt-filters').isVisible(), false);
     let searches = 0;
     await page.route('**/options/discover', async route => {
       searches++;
@@ -43,10 +45,14 @@ async function run() {
     });
     await field('opt-find').press('Enter');
     await field('opt-status').getByText(/Stopped/).waitFor();
-    assert.equal(await field('opt-preview').isDisabled(), true);
+    assert.equal(await field('opt-filters').isVisible(), false);
     await field('opt-find').press('Enter');
     await field('opt-expiry').selectOption('2025-12-19');
     assert.match(await field('opt-expiry').innerText(), /2026-01-16 .1.2 sessions/);
+    assert.equal(await field('opt-download').isVisible(), false);
+    assert.equal(await page.evaluate(() =>
+      document.querySelector('#opt-counts').getBoundingClientRect().bottom <
+      document.querySelector('#opt-preview').getBoundingClientRect().top), true);
     await field('opt-second').selectOption('2025-12-05');
     await field('opt-low').selectOption('90');
     await field('opt-high').selectOption('90');
@@ -69,9 +75,12 @@ async function run() {
       throw Error(JSON.stringify([page.url(),errors,await field('page-saved').innerText()]));
     });
     assert.equal(await field('opt-library-error').textContent(), '');
+    assert.match(await field('opt-coverage').innerText(), /All 8 price requests finished.*6 daily price bars returned, 2 with no bar/);
+    assert.match(await field('opt-no-bar-note').innerText(), /no trades qualify/);
     await field('opt-session').selectOption('2025-12-03');
     await field('opt-term').selectOption('2025-12-19');
     await field('opt-strikes').getByText('No bar').press('Enter');
+    assert.equal(await field('opt-contract-no-bar').isVisible(), true);
     assert.match(await field('opt-history').innerText(), /no bar returned/);
     assert.equal(await field('opt-chart').isVisible(), true);
     const [download] = await Promise.all([page.waitForEvent('download'), field('opt-export').press('Enter')]);
@@ -94,16 +103,18 @@ async function run() {
     await field('key').press('Enter');
     await field('asset-type').selectOption('options');
     await field('opt-symbol').fill('aapl');
-    await field('opt-from').fill('2025-12-02');
-    await field('opt-to').fill('2025-12-02');
+    await field('opt-from').fill('2025-12-03');
+    await field('opt-to').fill('2025-12-03');
     await field('opt-find').press('Enter');
     await field('opt-expiry').selectOption('2025-12-19');
+    await field('opt-right').selectOption('put');
     await field('opt-low').selectOption('115');
     await field('opt-high').selectOption('105');
     assert.equal(await field('opt-preview').isDisabled(), true);
+    assert.match(await field('opt-filter-error').innerText(), /Minimum strike exceeds/);
     await field('opt-low').selectOption('110');
     await field('opt-high').selectOption('110');
-    assert.match(await field('opt-summary').innerText(), /Estimated price requests\s+2/);
+    assert.match(await field('opt-summary').innerText(), /Estimated price requests\s+1/);
     await field('opt-preview').click();
     await field('opt-download').waitFor();
     assert.equal(await field('opt-error').textContent(), '');
@@ -112,16 +123,22 @@ async function run() {
     await field('opt-open').waitFor();
     await field('opt-open').click();
     await field('opt-export').waitFor();
+    assert.equal(await field('opt-coverage').innerText(), 'The price request finished. No daily price bars were returned.');
+    assert.equal(await field('opt-no-bar-note').isVisible(), true);
+    await field('opt-strikes').getByRole('button', {name: /No bar/}).click();
+    assert.equal(await field('opt-chart').isVisible(), false);
+    assert.equal(await field('opt-contract-no-bar').isVisible(), true);
     const [aaplDownload] = await Promise.all([page.waitForEvent('download'), field('opt-export').click()]);
     const aaplMoved = join(workspace, 'aapl.zip');
     await aaplDownload.saveAs(aaplMoved);
     const aaplVerified = JSON.parse(execFileSync(process.env.PYTHON || 'python',
       ['-m', 'drift_data', 'options-verify', '--bundle', aaplMoved]));
-    assert.equal(aaplVerified.rows.option_daily_bars, 2);
+    assert.equal(aaplVerified.rows.option_daily_bars, 0);
     await page.locator('nav a[href="#new"]').click();
     await field('opt-symbol').fill('NVDA');
     assert.equal(await field('opt-expiry').isDisabled(), true);
     assert.equal(await field('opt-preview').isDisabled(), true);
+    assert.equal(await field('opt-filters').isVisible(), false);
     assert.deepEqual(errors, []);
   } finally {
     server.kill();
