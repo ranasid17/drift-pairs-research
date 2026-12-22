@@ -228,3 +228,47 @@ The checker verifies the selected evidence and reports an evidence ID.
 Fresh acquisition, interruption and browser behavior require separate
 run evidence. Only the owner can record release acceptance. Keep private
 paths, downloaded files, credentials and provider responses out of GitHub.
+
+## Offline CSV preview for developers
+
+The Python preview reads a [prices CSV](examples/option-prices.csv) and an optional
+[dated listings CSV](examples/option-listings.csv). Both examples are synthetic.
+In this example TEST has one call price and two listings. The put has no price in
+the file. Whether anyone requested that price is unknown. Prices alone give no
+expected count. Neither example saves a dataset or contacts a provider.
+
+Run from the repository root with the development package installed.
+
+```python
+from pathlib import Path
+from drift_data.option_csv import preview
+
+folder = Path("docs/examples")
+result = preview(
+    (folder / "option-prices.csv").read_bytes(),
+    listings=(folder / "option-listings.csv").read_bytes(),
+    session_rule="America/New_York",
+    price_basis="raw",
+)
+print(result.price_count, result.listing_count, result.rejected)
+```
+
+Use UTF-8 with a header and comma separators. Dates use YYYY-MM-DD. Use uppercase
+symbols and lowercase call or put. Supply unadjusted daily trade prices in USD
+per share and volume in contracts. Strike and OHLC have up to 16 integer and
+12 fractional digits. Use a decimal point. Volume is a nonnegative integer.
+The preview checks formatting. Session validity, OHLC consistency and deliverable
+checks belong to Data Health. The two files do not establish contract multipliers.
+
+The first five price columns identify a contract on one date. Repeated valid keys
+within one file exclude every copy. Rejections point to the starting line, counting
+the header as line 1. Additional columns with simple identifier names are reported
+and ignored. A broken header, malformed quoting or invalid encoding stops preview.
+
+Both files together can contain up to 4 MiB and 25,000 data records. Each record
+including line endings can contain up to 16,384 decoded characters. Each header
+can have up to 64 columns. The parser checks cancellation and a five-second
+deadline between lines. A local Python 3.15 run previewed 25,000 synthetic prices
+(1,563,964 bytes, one session, distinct strikes) in 0.32 seconds. This single
+measurement excludes upload, storage and browser rendering. Callers must bound
+input before reading bytes. Browser upload and confirmation are still pending.
