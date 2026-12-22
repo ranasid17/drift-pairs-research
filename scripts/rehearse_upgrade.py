@@ -95,4 +95,3 @@ if __name__ == '__main__':
         inspect(Path(sys.argv[2]), sys.argv[1] == 'create')
     else:
         raise SystemExit("Run without arguments")
-
