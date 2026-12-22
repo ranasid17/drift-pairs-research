@@ -106,7 +106,7 @@ class GitHubAppTests(unittest.TestCase):
             self.assertEqual(base64.b64decode(changes["additions"][0]["contents"]), b"staged")
 
     def test_token_request_is_explicitly_repository_and_permission_scoped(self):
-        replies = [{"token": "SYNTHETIC", "permissions": app.PERMISSIONS}, {"total_count": 1, "repositories": [{"id": app.REPOSITORY_ID}]}]
+        replies = [{"token": "SYNTHETIC", "permissions": app.PERMISSIONS}, {"total_count": 1, "repositories": [{"id": app.REPOSITORY_ID, "full_name": app.REPOSITORY}]}]
         with patch.object(app, "api", side_effect=replies) as api:
             self.assertEqual(app.mint("JWT", 12), "SYNTHETIC")
             self.assertEqual(api.call_args_list[0].args, ("POST", "/app/installations/12/access_tokens", "JWT", {"repository_ids": [app.REPOSITORY_ID], "permissions": app.PERMISSIONS}))
@@ -116,6 +116,25 @@ class GitHubAppTests(unittest.TestCase):
             with self.assertRaises(app.AppError):
                 app.mint("JWT", 12)
             self.assertEqual(api.call_args_list[-1].args, ("DELETE", "/installation/token", "SYNTHETIC"))
+
+    def test_rename_requires_both_path_and_numeric_identity(self):
+        for target in app.TARGETS:
+            with patch.dict(os.environ, OMK_GITHUB_REPOSITORY=target), patch.object(app, "REPOSITORY", target):
+                self.assertEqual(app.target_repository(), target)
+                for number, path in [(app.REPOSITORY_ID, target), (123, target),
+                                     (app.REPOSITORY_ID, "other/openmarketkit")]:
+                    replies = [{"token": "fixture", "permissions": app.PERMISSIONS},
+                               {"total_count": 1, "repositories": [{"id": number, "full_name": path}]}, {}]
+                    with patch.object(app, "api", side_effect=replies) as api:
+                        if number == app.REPOSITORY_ID and path == target:
+                            self.assertEqual(app.mint("JWT", 12), "fixture")
+                        else:
+                            with self.assertRaises(app.AppError):
+                                app.mint("JWT", 12)
+                            self.assertEqual(api.call_args.args[0], "DELETE")
+        for target in (app.LEGACY_REPOSITORY, "other/openmarketkit", "../drift", ""):
+            with patch.dict(os.environ, OMK_GITHUB_REPOSITORY=target), self.assertRaises(app.AppError):
+                app.target_repository()
 
     def test_owner_and_all_repository_installation_rejected(self):
         metadata = {"owner": {"login": "ranasid17"}, "permissions": app.PERMISSIONS}

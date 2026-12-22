@@ -12,7 +12,10 @@ import time
 import urllib.error
 import urllib.request
 
-REPOSITORY = "ranasid17/drift-pairs-research"
+CURRENT_REPOSITORY = "ranasid17/drift-pairs-research"
+NEXT_REPOSITORY = "ranasid17/openmarketkit"
+TARGETS = (CURRENT_REPOSITORY, NEXT_REPOSITORY)
+REPOSITORY = CURRENT_REPOSITORY
 LEGACY_REPOSITORY = "ranasid17/drift-quant"
 REPOSITORY_ID = 1473827916
 PERMISSIONS = {"contents": "read", "issues": "write", "pull_requests": "write", "metadata": "read"}
@@ -104,7 +107,8 @@ def mint(credential, installation_id, permissions=PERMISSIONS):
         if response.get("permissions", {}).get("contents") != permissions["contents"]:
             raise AppError("Token contents permission is not the requested scope.")
         repos = api("GET", "/installation/repositories", token)
-        if repos.get("total_count") != 1 or [r.get("id") for r in repos.get("repositories", [])] != [REPOSITORY_ID]:
+        identity = [(r.get("id"), r.get("full_name")) for r in repos.get("repositories", [])]
+        if repos.get("total_count") != 1 or identity != [(REPOSITORY_ID, REPOSITORY)]:
             raise AppError("Installation token is not limited to Drift.")
     except Exception:
         api("DELETE", "/installation/token", token)
@@ -146,7 +150,7 @@ def load_config():
         raise AppError("App directory must be owner-only and must not be a symlink.")
     private_file(ROOT / "config.json")
     config = json.loads((ROOT / "config.json").read_text())
-    if config.get("repository") not in {REPOSITORY, LEGACY_REPOSITORY}:
+    if config.get("repository") not in (*TARGETS, LEGACY_REPOSITORY):
         raise AppError("App configuration repository does not match Drift.")
     return config
 
@@ -231,7 +235,15 @@ def create_commit(branch, message, create, token):
         raise AppError("Commit was created but its signature was not verified; inspect it before retrying.")
 
 
+def target_repository():
+    target = os.environ.get("OMK_GITHUB_REPOSITORY", CURRENT_REPOSITORY)
+    if target not in TARGETS:
+        raise AppError("Unsupported repository target.")
+    return target
+
+
 def main():
+    global REPOSITORY
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -247,6 +259,7 @@ def main():
     gh.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     try:
+        REPOSITORY = target_repository()
         if args.command == "configure":
             save_config(args.app_id, args.private_key)
             return 0
