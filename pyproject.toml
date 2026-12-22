@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "drift-data"
 version = "0.1.0"
-description = "Auditable XOM/XLE data foundation"
+description = "OpenMarketKit (formerly Drift) — local historical market data and coverage checks"
 readme = "README.md"
 requires-python = ">=3.15,<3.16"
 license = "Apache-2.0"

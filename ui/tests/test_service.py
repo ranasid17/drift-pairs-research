@@ -22,7 +22,7 @@ class ServiceTest(unittest.TestCase):
                                         cls.workspace.name, '--port', '0'], stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, text=True, env=environment)
         line = cls.process.stdout.readline().strip()
-        if not line.startswith('Drift workspace: http://127.0.0.1:'):
+        if not line.startswith('OpenMarketKit workspace: http://127.0.0.1:'):
             raise RuntimeError('Service failed to start: ' + line + cls.process.stderr.read())
         cls.port = int(line.rsplit(':', 1)[1])
         cls.host = f'127.0.0.1:{cls.port}'

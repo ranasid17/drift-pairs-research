@@ -1,4 +1,4 @@
-"""Loopback-only shell for the Drift download workspace."""
+"""Loopback-only shell for the OpenMarketKit download workspace."""
 import argparse
 import hmac
 from http.cookies import SimpleCookie
@@ -396,7 +396,7 @@ class Application:
 
 
 def main(*, container=False):
-    parser = argparse.ArgumentParser(description='Start the local Drift workspace')
+    parser = argparse.ArgumentParser(description='Start the local OpenMarketKit workspace')
     parser.add_argument('--workspace-root', required=True, type=Path)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--fixture', action='store_true', help='Use offline synthetic reference responses')
@@ -414,7 +414,7 @@ def main(*, container=False):
                           policy=Policy(allowed_hosts=('api.massive.com',), requests_per_minute=1000000))
                 if args.fixture else JobWorker(args.workspace_root))
     except (OSError, ValueError, sqlite3.Error):
-        print('Could not open the Drift job workspace. Check permissions and other Drift processes.', file=sys.stderr)
+        print('Could not open the OpenMarketKit job workspace. Check permissions and other OpenMarketKit processes.', file=sys.stderr)
         return 1
     app = Application(args.workspace_root.resolve(),
                       args.port, jobs=jobs, fixture=args.fixture, idle_seconds=args.fixture_idle_seconds)
@@ -427,14 +427,14 @@ def main(*, container=False):
                                expose_tracebacks=False, trusted_proxy=None)
     except OSError:
         jobs.close()
-        print('Could not start Drift. Check that the selected port is available.', file=sys.stderr)
+        print('Could not start OpenMarketKit. Check that the selected port is available.', file=sys.stderr)
         return 1
     app.authority = f'127.0.0.1:{server.effective_port}'
-    print(f'Drift workspace: http://{app.authority}', flush=True)
+    print(f'OpenMarketKit workspace: http://{app.authority}', flush=True)
     try:
         server.run()
     except KeyboardInterrupt:
-        print('\nDrift stopped.', flush=True)
+        print('\nOpenMarketKit stopped.', flush=True)
     finally:
         app.close()
         try:

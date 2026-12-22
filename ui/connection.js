@@ -32,7 +32,7 @@
     $('notice').textContent = online
       ? 'Reference access verified. Historical coverage depends on your plan. Disconnect to clear the session key.'
       : session.fixture ? 'Use demo-connect to try a successful connection.'
-      : 'Drift keeps your key in server memory until disconnect, 30 minutes of inactivity or shutdown. Connect checks the AAPL reference record.';
+      : 'OpenMarketKit keeps your key in server memory until disconnect, 30 minutes of inactivity or shutdown. Connect checks the AAPL reference record.';
     clearReview();
   }
 

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Drift data workspace</title><link rel="stylesheet" href="workspace.css"><style>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenMarketKit data workspace</title><link rel="stylesheet" href="workspace.css"><style>
 #auth .credential-field{flex:1 1 240px;min-width:0}
 .credential-field label{margin-bottom:.25rem}
 .keybox{display:flex;gap:.4rem}
@@ -127,7 +127,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 @media(max-width:640px){#option-fields label{flex-basis:100%}}
 </style></head><body>
 <a class="skip-link" href="#workspace">Skip to workspace</a>
-<header><div class="shell"><h1>Drift</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#saved">Saved data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
+<header><div class="shell"><h1>OpenMarketKit</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#saved">Saved data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
 <main id="workspace">
 <div id="workspace-status" role="status" aria-atomic="true" class="sr-only"></div>
 <p id="fixture" class="banner" hidden><strong>Offline fixture</strong> · Use only a demo key. All provider responses are simulated.</p>
@@ -310,6 +310,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 
 <details><summary>Data lineage</summary><table class="lineage-table" aria-label="Saved data lineage"><tbody id="dataset-lineage"></tbody></table></details></div>
 </section>
+<details><summary>About OpenMarketKit</summary><p>Formerly Drift · Apache 2.0. Saved data stays in the local workspace. New downloads use your Massive access.</p></details>
 </main><script>
 const $=id=>document.getElementById(id);
 function renderDateRange(container, start, end) {
@@ -328,9 +329,9 @@ function renderLineage(body, {pages, path, id, checksum, contract, parent}) {
     ['Source pages', pages, 'Number of provider responses used for this download.'],
     ['Workspace file', path, 'Location of the Parquet file inside the local app workspace. Use Export Parquet to save a copy.'],
     ['Previous dataset', parent, 'The original version remains separate from this update.'],
-    ['Dataset ID', id, 'Identifier Drift uses to reopen this exact saved dataset.'],
+    ['Dataset ID', id, 'Identifier OpenMarketKit uses to reopen this exact saved dataset.'],
     ['Parquet checksum', checksum, 'SHA-256 fingerprint used to verify the Parquet file has not changed.'],
-    ['Timestamp convention', contract, 'Rule Drift used to assign provider timestamps to trading dates.'],
+    ['Timestamp convention', contract, 'Rule OpenMarketKit used to assign provider timestamps to trading dates.'],
   ];
   const rows = [];
   for (const [label, value, explanation] of fields) {

@@ -1,4 +1,4 @@
-"""Build preloaded Drift desktop ZIPs from the production web target."""
+"""Build preloaded OpenMarketKit desktop ZIPs from the production web target."""
 import argparse
 import hashlib
 import json
@@ -31,7 +31,7 @@ def main(*, both=False):
         return
 
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    destination = output / f'Drift-{args.version}'
+    destination = output / f'OpenMarketKit-{args.version}'
     if destination.exists():
         parser.error(f'Choose a fresh output directory. {destination} already exists.')
     with tempfile.TemporaryDirectory(dir=output) as temp:
@@ -54,7 +54,7 @@ def package(root, version, output, system, label, arch, revision=None):
     image = 'drift-web:' + version
     if revision:
         image += f'-{arch}-{revision[:12]}'
-    bundle = output / f'Drift-{version}-{label}.zip'
+    bundle = output / f'OpenMarketKit-{version}-{label}.zip'
     docker(root, 'build', '--platform', platform, '--target', 'web', '-t', image, '.')
     with tempfile.TemporaryDirectory(dir=output) as directory:
         archive = Path(directory) / 'drift-web.tar'
@@ -82,7 +82,7 @@ def package(root, version, output, system, label, arch, revision=None):
                 data = (root / 'docker' / system / name).read_text()
                 if system == 'windows':
                     data = data.replace('\n', '\r\n')
-                entry = ZipInfo(name)
+                entry = ZipInfo(name.replace('Drift', 'OpenMarketKit'))
                 entry.create_system = 3
                 mode = 0o100755 if name.endswith('.command') else 0o100644
                 entry.external_attr = mode << 16

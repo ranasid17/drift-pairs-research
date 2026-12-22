@@ -1,10 +1,16 @@
-# Drift
+# OpenMarketKit
+
+Formerly Drift · Local market data for quantitative research · Apache-2.0
+
+[Five-minute walkthrough](CONTRIBUTING.md#try-the-offline-example) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [MVP roadmap](https://github.com/ranasid17/drift-pairs-research/issues/170)
 
 Download daily market data from Massive, inspect coverage and charts, and export results from a local browser workspace. Use up to 20 stock or ETF tickers per request, or review options for a single underlying ticker.
 
-## Desktop preview
+## Desktop preview (Drift beta.4)
 
-[Windows x64 ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-Windows-x64.zip) · [Apple Silicon Mac ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-macOS-arm64.zip) · [Release notes and checksums](https://github.com/ranasid17/drift-pairs-research/releases/tag/v0.1.0-beta.3)
+The current source includes a new identity and guided options form. The archived preview uses Drift launchers. Stop any previous service before switching versions. Both use the same local library. See [migration and backup](docs/OMK_BASELINE.md).
+
+[Windows x64 ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.4/Drift-0.1.0-beta.4-Windows-x64.zip) · [Apple Silicon Mac ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.4/Drift-0.1.0-beta.4-macOS-arm64.zip) · [Release notes and checksums](https://github.com/ranasid17/drift-pairs-research/releases/tag/v0.1.0-beta.4)
 
 1. Install and start Docker Desktop for [Windows](https://docs.docker.com/desktop/setup/install/windows-install/) or [Mac](https://docs.docker.com/desktop/setup/install/mac-install/).
 2. Stop any previous copy of Drift and extract the entire ZIP. Open the folder and double-click **Start Drift.bat** on Windows or **Start Drift.command** on Mac.
@@ -28,8 +34,8 @@ access for the pinned Python image and dependencies. Docker supplies Python.
 docker compose -p drift-web -f compose.web.yaml up --build --wait
 ```
 
-Wait for **Healthy**, then open [Drift](http://127.0.0.1:8765). Use that exact
-address because Drift checks the host and browser origin. Browse Saved data
+Wait for **Healthy**, then open [OpenMarketKit](http://127.0.0.1:8765). Use that exact
+address because OpenMarketKit checks the host and browser origin. Browse Saved data
 without a key. For a new download, enter your Massive key in the browser,
 connect, review a ticker and dates, then choose **Download and save**.
 Disconnect to clear the key. Use **Export Parquet** to copy a saved file
@@ -60,7 +66,7 @@ Use the same two files for every demo command.
 docker compose -p drift-web-demo -f compose.web.yaml -f compose.web.fixture.yaml up --build --wait
 ```
 
-Open or refresh [Drift](http://127.0.0.1:8765). Check for **Offline fixture**,
+Open or refresh [OpenMarketKit](http://127.0.0.1:8765). Check for **Offline fixture**,
 connect with `demo-connect` and download NVDA for January 2–31, 2025.
 To interrupt the six-second second page, run the following as soon as
 one page arrives.
@@ -88,7 +94,7 @@ demo shutdown command above when finished.
 | Host | Web verification |
 | --- | --- |
 | Apple silicon Mac, Docker Desktop 4.102.0, Linux arm64 engine 29.10.1, Compose 5.8.1 | Chrome startup, fixture recovery and saved data export |
-| Other hosts, including Vinay's unconfirmed setup | Browser workflow unverified |
+| Other hosts | Browser workflow unverified |
 
 ## Native CLI setup
 
@@ -104,17 +110,6 @@ drift-data --help
 drift-data validate-config --config configs/data_v1.toml
 python scripts/check_offline.py
 ```
-
-On Sid's Mac, the verified native environment is already installed separately
-from the older Anaconda installation. In a terminal, activate it with:
-
-```sh
-source ~/miniforge3/etc/profile.d/conda.sh
-conda activate ~/miniforge3/envs/drift
-```
-
-This switches Conda for the current terminal only; the shell startup files are
-unchanged. The existing Anaconda environments remain under `~/opt/anaconda3`.
 
 Dependency bootstrap above uses the package index. Installation of this project
 and the test suite are offline. No API key is required for offline commands or
