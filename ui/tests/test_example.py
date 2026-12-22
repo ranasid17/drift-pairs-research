@@ -25,7 +25,17 @@ class ExampleTest(unittest.TestCase):
         app = Application(root, 0)
         def serve(env, start):
             if env['PATH_INFO'] != '/':
-                return app(env, start)
+                # This test needs only fixed resources and the offline example API.
+                paths = ('/workspace.css', '/coverage.js', '/connection.js', '/library.js',
+                         '/options.js', '/imports.js', '/api/v1/session/bootstrap',
+                         '/api/v1/imports/example', '/api/v1/imports/list',
+                         '/api/v1/datasets', '/api/v1/options/library', '/api/v1/jobs')
+                for allowed in paths:
+                    if env['PATH_INFO'] == allowed:
+                        env['PATH_INFO'] = allowed
+                        return app(env, start)
+                start('404 Not Found', [('Content-Length', '0')])
+                return [b'']
             page = (Path(__file__).parents[1] / 'index.html').read_bytes()
             start('200 OK', [('Content-Type', 'text/html; charset=utf-8')])
             return [page + ('<script>' + script + '</script>').encode()]
