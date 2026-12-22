@@ -58,6 +58,7 @@ ui/*
 !ui/jobs.py
 !ui/library.py
 !ui/provider_adapter.py
+!ui/workspace.css
 !ui/index.html
 !ui/connection.js
 !ui/library.js
