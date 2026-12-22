@@ -56,3 +56,31 @@ class ImportTests(unittest.TestCase):
         evidence["selected"][next(iter(evidence["selected"]))] = "interrupted"
         with self.assertRaises(ContractError):
             inspect_files(dict(files, evidence=json.dumps(evidence).encode()))
+
+    def test_low_disk_and_interrupted_publication(self):
+        from drift_data.option_import import _insert
+        import subprocess
+        import sys
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = dict(prices=HEADER + ROW)
+            _, summary = inspect_files(files)
+            save(root, files, summary)
+            with self.assertRaisesRegex(sqlite3.OperationalError, 'full'), database(root) as db:
+                pages = db.execute("PRAGMA page_count").fetchone()[0]
+                db.execute(f"PRAGMA max_page_count={pages}")
+                large = dict(prices=HEADER + ROW + b"bad\n" * 5000)
+                _insert(db, large, inspect_files(large)[1])
+            child = """
+from drift_data.option_import import database, _insert, inspect_files
+from pathlib import Path
+import os, sys
+files = {'prices': sys.argv[2].encode()}
+with database(Path(sys.argv[1])) as db:
+    _insert(db, files, inspect_files(files)[1])
+    os._exit(23)
+"""
+            result = subprocess.run([sys.executable, "-c", child, tmp, (HEADER + ROW + b'bad\n').decode()])
+            self.assertEqual(result.returncode, 23)
+            self.assertEqual([item["id"] for item in catalog(root)], [summary["id"]])
+            self.assertEqual(reopen(root, summary["id"])[1], summary)

@@ -124,6 +124,6 @@ def reopen(root, key):
 
 
 if __name__ == "__main__":
-    from .option_export import MAX_BYTES, open_bundle
+    from .option_export import MAX_BYTES
     data = sys.stdin.buffer.read(MAX_BYTES + 1)
     sys.stdout.buffer.write(canonical(_bundle(data)))

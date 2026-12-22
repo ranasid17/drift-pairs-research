@@ -33,6 +33,13 @@ async function run() {
   }
   try {
     await launch();
+    const oversized = {name:'large.csv',mimeType:'text/csv',buffer:Buffer.alloc(4*1024*1024+1)};
+    await page.setInputFiles('#import-prices',oversized);
+    await page.click('#import-preview');
+    assert.match(await page.textContent('#import-status'),/file sizes/);
+    await page.setInputFiles('#import-prices',{name:'bad.zip',mimeType:'application/zip',buffer:Buffer.from('broken')});
+    await page.click('#import-preview');
+    await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('file format'));
     const original = readFileSync('docs/examples/option-prices.csv','utf8');
     const choose = value => page.setInputFiles('#import-prices',{name:'prices.csv',mimeType:'text/csv',buffer:Buffer.from(value)});
     await choose(original.split('\n')[0]+'\nbad\n');
