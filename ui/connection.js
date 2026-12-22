@@ -105,7 +105,7 @@
       const info = await api('session/bootstrap');
       if (current !== revision) return;
       session = info;
-      $('import-preview').disabled = false;
+      $('import-preview').disabled = $('open-example').disabled = false;
       window.dispatchEvent(new Event('workspace-ready'));
       $('fixture').hidden = !info.fixture;
       $('key-label').textContent = info.fixture ? 'Demo key' : 'Massive API key';

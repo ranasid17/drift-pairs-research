@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from .option_csv import preview
+from .option_example import apply_evidence, examples
 from .option_export import open_bundle
 from .schemas import ContractError
 from .storage.store import canonical, digest
@@ -45,8 +46,10 @@ def inspect_files(files):
         dataset = safe_bundle(files["bundle"])
         rejected, unsupported = [], []
     else:
-        result = preview(**files, **RULES)
+        result = preview(files["prices"], listings=files.get("listings"), **RULES)
         dataset = result.dataset
+        if "evidence" in files:
+            dataset = apply_evidence(dataset, json.loads(files["evidence"]))
         rejected = [asdict(r) for r in result.rejected]
         unsupported = list(result.unsupported)
     identity = dict(version=VERSION, files={k: digest(v) for k, v in files.items()}, **RULES)
@@ -57,6 +60,8 @@ def inspect_files(files):
                    listings=sum(r.listing_ref is not None for r in dataset.rows),
                    selected=len(days) if dataset.selection is not None else None,
                    rejected=rejected, unsupported=unsupported)
+    if "evidence" in files:
+        summary["outcomes"] = [r.request_status for r in dataset.rows]
     return dataset, summary
 
 
@@ -67,6 +72,7 @@ def database(root):
     with closing(sqlite3.connect(folder / "library.sqlite3", timeout=10)) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS imports (
             id TEXT PRIMARY KEY, saved TEXT, summary BLOB, prices BLOB, listings BLOB, bundle BLOB)""")
+        db.execute("CREATE TABLE IF NOT EXISTS evidence (id TEXT PRIMARY KEY, data BLOB)")
         with db:
             yield db
 
@@ -75,10 +81,24 @@ def save(root, files, summary):
     if not summary["prices"] and summary["source"] == "csv":
         raise ContractError("Correct the price rows before saving.")
     with database(root) as db:
-        db.execute("INSERT INTO imports VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-                   (summary["id"], datetime.now(UTC).isoformat(), canonical(summary),
-                    files.get("prices"), files.get("listings"), files.get("bundle")))
+        _insert(db, files, summary)
     return summary["id"]
+
+
+def save_examples(root):
+    records = [(files, inspect_files(files)[1]) for files in examples()]
+    with database(root) as db:
+        for files, summary in records:
+            _insert(db, files, summary)
+    return records[0][1]["id"]
+
+
+def _insert(db, files, summary):
+    db.execute("INSERT INTO imports VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+               (summary["id"], datetime.now(UTC).isoformat(), canonical(summary),
+                files.get("prices"), files.get("listings"), files.get("bundle")))
+    if "evidence" in files:
+        db.execute("INSERT OR IGNORE INTO evidence VALUES(?,?)", (summary["id"], files["evidence"]))
 
 
 def catalog(root):
@@ -90,10 +110,13 @@ def catalog(root):
 
 def reopen(root, key):
     with database(root) as db:
+        evidence = db.execute("SELECT data FROM evidence WHERE id=?", (key,)).fetchone()
         row = db.execute("SELECT saved,summary,prices,listings,bundle FROM imports WHERE id=?", (key,)).fetchone()
     if row is None:
         raise ContractError("Unknown import.")
     files = {k: v for k, v in zip(("prices", "listings", "bundle"), row[2:]) if v is not None}
+    if evidence:
+        files["evidence"] = evidence[0]
     dataset, info = inspect_files(files)
     if info["id"] != key or canonical(info) != row[1]:
         raise ContractError("Import verification failed.")

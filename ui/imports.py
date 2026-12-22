@@ -9,7 +9,7 @@ import threading
 
 from drift_data.option_csv import MAX_BYTES
 from drift_data.option_export import MAX_BYTES as ZIP_LIMIT
-from drift_data.option_import import catalog, inspect_files, reopen, save
+from drift_data.option_import import catalog, inspect_files, reopen, save, save_examples
 from drift_data.storage.store import StorageError
 
 slots = threading.BoundedSemaphore(2)
@@ -45,7 +45,9 @@ def handle(app, env, start, route, secret):
         return app.error(start, '503 Service Unavailable', 'BUSY', 'Try again shortly.')
     try:
         root = app.workspace
-        if route == 'list':
+        if route == 'example':
+            result = describe(*reopen(root, save_examples(root)))
+        elif route == 'list':
             result = list(catalog(root))
         elif route == 'open':
             result = describe(*reopen(root, env.get('HTTP_X_DATASET', '')))

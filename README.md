@@ -6,6 +6,21 @@ Formerly Drift · Local market data for quantitative research · Apache-2.0
 
 Download daily market data from Massive, inspect coverage and charts, and export results from a local browser workspace. Use up to 20 stock or ETF tickers per request, or review options for a single underlying ticker.
 
+## Try the offline example from source
+
+Build the current checkout with `docker compose -f compose.web.yaml up --build --wait`.
+The initial build requires network access. Open http://127.0.0.1:8765, choose **Import**
+and select **Try synthetic example**. No provider key is required.
+
+In A, eight selected contract-days yield five prices. One successful response is empty,
+one request is denied and one is interrupted. Open **Saved data** and choose synthetic B.
+The January 3 put at 100 now has a price and the January 2 call at 95 closes at $6.15
+instead of $6.10. The prices-only example shows five rows with unknown expected coverage.
+
+To try local files, download the templates from Import or choose a Drift options ZIP.
+Review source lines before saving. Originals and rejected rows stay in the local library.
+See [CSV conventions and limits](docs/OPTIONS.md).
+
 ## Desktop preview (Drift beta.4)
 
 The current source includes a new identity and guided options form. The archived preview uses Drift launchers. Stop any previous service before switching versions. Both use the same local library. See [migration and backup](docs/OMK_BASELINE.md).

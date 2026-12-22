@@ -21,6 +21,19 @@
     $('import-heading').textContent = (saved ? 'Saved · ' : 'Review · ') + (data.first ? data.first === data.last ? data.first : data.first + ' – ' + data.last : 'No valid rows');
     $('import-counts').textContent = data.prices + (data.prices === 1 ? ' price · ' : ' prices · ') + data.listings + (data.listings === 1 ? ' listing · ' : ' listings · ') +
       data.rejected.length + ' rejected · Expected coverage ' + (data.selected ?? 'unknown');
+    const summary = $('example-summary');
+    summary.textContent = '';
+    if (data.outcomes) {
+      const count = state => data.outcomes.filter(x => x === state).length;
+      summary.textContent = data.source + ' · ' + (data.selected === null ? 'Prices alone cannot establish request coverage.' :
+        (count('observed') + count('no_bar_returned')) + ' successful requests · ' +
+        count('no_bar_returned') + ' empty · ' + count('not_entitled') + ' denied · ' +
+        count('interrupted') + ' interrupted. B adds the missing put and revises the first call from $6.10 to $6.15.');
+      const link = document.createElement('a');
+      link.href = '#saved';
+      link.textContent = 'View all three versions';
+      summary.append(' ',link);
+    }
     const body = $('import-sample');
     body.replaceChildren();
     for (const {key, bar} of data.sample) {
@@ -49,6 +62,16 @@
     $('import-clear').textContent = saved ? 'Close' : 'Discard preview';
     $('import-heading').focus();
   }
+
+  $('open-example').onclick = async () => {
+    reset();
+    $('open-example').disabled = true;
+    try {
+      const data = await importRequest('example');
+      show(data, true);
+    } catch (error) { status.textContent = error.message; }
+    finally { $('open-example').disabled = false; }
+  };
 
   form.onsubmit = async event => {
     event.preventDefault();
