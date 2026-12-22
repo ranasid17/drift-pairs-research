@@ -3,6 +3,7 @@
   let plan, job, busy = false, pause = false, generation = 0;
   let chains = [], sessions = [], history = [], revision = 0, libraryRevision = 0;
   const status = $('opt-status');
+  const downloadStatus = $('opt-download-status');
   const unique = values => [...new Set(values)].sort();
   const price = value => value == null ? '—' : '$' + Number(value).toLocaleString('en-US',
     {minimumFractionDigits: 2, maximumFractionDigits: 6});
@@ -23,7 +24,8 @@
 
   function controls() {
     $('asset-type').disabled = busy;
-    $('option-fields').disabled = busy;
+    $('opt-search-fields').disabled = $('opt-filter-fields').disabled = $('opt-find').disabled = busy;
+    $('opt-preview').disabled = busy || !$('opt-expiry').value || !$('opt-filter-error').hidden;
     $('opt-download').disabled = busy;
     $('opt-pause').hidden = !busy || !job;
     $('opt-resume').hidden = $('opt-cancel').hidden = busy || !job;
@@ -33,7 +35,8 @@
     plan = job = null;
     $('opt-review').hidden = $('opt-open').hidden = true;
     status.textContent = $('opt-error').textContent = '';
-    $('opt-progress').hidden = true;
+    $('opt-progress').hidden = downloadStatus.hidden = true;
+    downloadStatus.textContent = '';
     controls();
   }
 
@@ -53,7 +56,7 @@
     sessions = [];
     dates.clear();
     $('opt-find').textContent = 'Find listings';
-    $('opt-stop').hidden = $('opt-counts').hidden = true;
+    $('opt-stop').hidden = $('opt-counts').hidden = $('opt-filters').hidden = $('opt-filter-error').hidden = true;
     $('opt-preview').disabled = true;
     for (const [key, label] of [['expiry','Find listings first'], ['second','None'], ['low','Any'], ['high','Any']]) {
       $('opt-' + key).replaceChildren(new Option(label, ''));
@@ -97,7 +100,8 @@
       pairs > 64 ? 'Shorten the dates or remove the second expiration to stay within 64 pairs.' :
       [...matches.values()].includes(0) ? 'An expiration has no matches. Widen the strikes, change sides or remove it.' :
       tickers.size > 48 || days > 480 ? 'Narrow the strikes or dates to stay within 48 contracts and 480 contract days.' : '';
-    $('opt-error').textContent = error;
+    $('opt-filter-error').textContent = error;
+    $('opt-filter-error').hidden = !error;
     $('opt-preview').disabled = !first || Boolean(error);
   }
 
@@ -163,6 +167,7 @@
 
   $('opt-stop').onclick = () => {
     pause = true;
+    $('opt-stop').disabled = true;
     status.textContent = 'Stopping after this session…';
   };
   $('opt-find').onclick = () => {
@@ -173,13 +178,13 @@
       const {requests} = await request('schedule', query());
       sessions = requests;
       $('opt-stop').hidden = false;
+      $('opt-stop').disabled = false;
       $('opt-find').textContent = 'Resume search';
       try {
         for (const item of requests.slice(chains.length)) {
           $('opt-progress').hidden = false;
           status.textContent = 'Checking listings ' + (chains.length + 1) + ' of ' + requests.length;
           $('opt-progress-session').textContent = item.session;
-          $('opt-progress-expiry').textContent = 'All expirations';
           chains.push(await request('discover', item));
           if (pause && chains.length < requests.length) {
             status.textContent = 'Stopped. Resume search to finish checking listings.';
@@ -199,10 +204,19 @@
       });
       if (!dates.size) throw Error('No options listed. Check the ticker or change the dates.');
       $('opt-expiry').replaceChildren(new Option('Choose expiration', ''), ...optionsForDates());
+      $('opt-filters').hidden = false;
       $('opt-expiry').disabled = false;
       requestAnimationFrame(() => $('opt-expiry').focus());
     });
   };
+
+  for (const id of ['opt-symbol', 'opt-from', 'opt-to']) {
+    $(id).addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || event.target.type === 'date') return;
+      event.preventDefault();
+      $('opt-find').click();
+    });
+  }
 
   $('option-form').onsubmit = event => {
     event.preventDefault();
@@ -260,12 +274,11 @@
       $('opt-review').hidden = true;
       controls();
     }
-    $('opt-progress').hidden = false;
-    $('opt-progress-session').textContent = $('opt-progress-expiry').textContent = '—';
-    status.textContent = 'Downloading daily options…';
+    downloadStatus.hidden = false;
+    downloadStatus.textContent = 'Downloading daily options…';
     while (!pause) {
       const result = await request('step', {job});
-      status.textContent = result.completed + ' of ' + result.total + ' contract days checked.';
+      downloadStatus.textContent = result.completed + ' of ' + result.total + ' contract days checked.';
       if (result.status === 'complete') {
         $('opt-open').href = '#saved/options/' + job;
         $('opt-open').hidden = false;
@@ -277,18 +290,19 @@
         throw Error('Download stopped (' + result.failures.join(', ') + '). Check access and resume.');
       }
     }
-    status.textContent += ' Paused.';
+    downloadStatus.textContent += ' Paused.';
   }
 
   $('opt-download').onclick = $('opt-resume').onclick = () => execute(download);
   $('opt-pause').onclick = () => {
     pause = true;
-    status.textContent = 'Pausing after this request…';
+    downloadStatus.textContent = 'Pausing after this request…';
   };
   $('opt-cancel').onclick = () => execute(async request => {
     await request('cancel', {job});
     reset();
-    status.textContent = 'Cancelled. Completed requests are available in Saved data.';
+    downloadStatus.hidden = false;
+    downloadStatus.textContent = 'Cancelled. Completed requests are available in Saved data.';
   });
 
   function button(text, action) {
@@ -404,6 +418,7 @@
         tr.insertCell().textContent = value;
       }
     }
+    $('opt-contract-no-bar').hidden = !rows.some(row => row.status === 'no_bar_returned');
     $('opt-detail').hidden = false;
     chart(rows);
     $('opt-contract').focus();
@@ -465,8 +480,15 @@
       $('opt-export').href = '/api/v1/options/' + id + '/parquet';
       $('library-catalog').open = false;
       $('opt-title').textContent = item.symbols.join(', ') + ' · Option chain';
-      $('opt-coverage').textContent = item.bars + ' bars across ' + item.total +
-        ' planned contract days · ' + item.status + ' · Split reconciliation ' + item.adjustments.replaceAll('_', ' ');
+      const missing = history.filter(row => row.status === 'no_bar_returned').length;
+      const bars = item.bars + ' daily price ' + (item.bars === 1 ? 'bar' : 'bars') + ' returned';
+      const finished = item.status === 'complete';
+      const requests = item.total === 1 ? 'The price request finished.' : 'All ' + item.total + ' price requests finished.';
+      $('opt-coverage').textContent = finished
+        ? requests + (item.bars ? ' ' + bars + (missing ? ', ' + missing + ' with no bar.' : '.') : ' No daily price bars were returned.')
+        : item.completed + ' of ' + item.total + ' price requests finished · ' + bars + ' · ' + item.status;
+      $('opt-no-bar-note').hidden = !missing;
+      $('opt-adjustments').textContent = 'Split reconciliation ' + item.adjustments.replaceAll('_', ' ');
       $('opt-session').replaceChildren(...unique(history.map(r => r.session)).map(value => new Option(value, value)));
       $('opt-underlying').onclick = () => {
         $('library-filter').value = item.symbols[0];
