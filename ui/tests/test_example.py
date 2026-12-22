@@ -7,14 +7,15 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from wsgiref.simple_server import make_server, WSGIServer
 from socketserver import ThreadingMixIn
+from wsgiref.simple_server import make_server, WSGIServer
+
+from ui.app import Application
 
 
 class LocalServer(ThreadingMixIn, WSGIServer):
     daemon_threads = True
 
-from ui.app import Application
 
 CHROME = shutil.which('google-chrome') or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
@@ -32,8 +33,16 @@ class ExampleTest(unittest.TestCase):
                          '/api/v1/datasets', '/api/v1/options/library', '/api/v1/jobs')
                 for allowed in paths:
                     if env['PATH_INFO'] == allowed:
-                        env['PATH_INFO'] = allowed
-                        return app(env, start)
+                        # Dispatch a fixed route without forwarding the original WSGI environment.
+                        request = {
+                            'PATH_INFO': allowed,
+                            'REQUEST_METHOD': env['REQUEST_METHOD'],
+                            'HTTP_HOST': env.get('HTTP_HOST', ''),
+                            'HTTP_ORIGIN': env.get('HTTP_ORIGIN', ''),
+                            'HTTP_COOKIE': env.get('HTTP_COOKIE', ''),
+                            'HTTP_X_CSRF_TOKEN': env.get('HTTP_X_CSRF_TOKEN', ''),
+                        }
+                        return app(request, start)
                 start('404 Not Found', [('Content-Length', '0')])
                 return [b'']
             page = (Path(__file__).parents[1] / 'index.html').read_bytes()
