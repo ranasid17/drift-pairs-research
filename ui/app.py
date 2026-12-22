@@ -192,7 +192,7 @@ class Application:
             return self.response(start, '200 OK', result)
         if method != 'GET':
             return self.error(start, '405 Method Not Allowed', 'METHOD_NOT_ALLOWED', 'Method not allowed.')
-        if path in ('/', '/workspace.css', '/connection.js', '/library.js', '/coverage.js', '/options.js'):
+        if path in ('/', '/workspace.css', '/connection.js', '/library.js', '/coverage.js', '/options.js', '/imports.js'):
             name, mime = ('index.html', 'text/html') if path == '/' else (path[1:], 'text/css' if path == '/workspace.css' else 'text/javascript')
             data = (UI_ROOT / name).read_bytes()
             start('200 OK', [('Content-Type', mime + '; charset=utf-8'), ('Content-Length', str(len(data))),

@@ -1,0 +1,63 @@
+const assert = require('node:assert/strict');
+const {spawn} = require('node:child_process');
+const {once} = require('node:events');
+const {mkdtempSync, readFileSync, existsSync} = require('node:fs');
+const {tmpdir} = require('node:os');
+const {join, delimiter} = require('node:path');
+const {chromium} = require('playwright-core');
+
+async function run() {
+  const workspace = mkdtempSync(join(tmpdir(), 'omk-import-'));
+  const spy = join(workspace, 'network-spy');
+  const browser = await chromium.launch({channel:'chrome'});
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.setDefaultTimeout(7000);
+  let server;
+  async function launch() {
+    server = spawn(process.env.PYTHON || 'python',
+      ['ui/app.py','--workspace-root',workspace,'--port','0'],
+      {stdio:['ignore','pipe','inherit'],env:{...process.env, POLYGON_API_KEY:'',
+        PYTHONPATH:['ui/tests','src'].join(delimiter),DRIFT_NETWORK_SPY:spy}});
+    const [line] = await once(server.stdout,'data');
+    const url = line.toString().trim().split(' ').pop();
+    await page.unrouteAll();
+    await page.route('**/*', route => {
+      if (new URL(route.request().url()).origin === new URL(url).origin) return route.continue();
+      errors.push('Outbound browser request');
+      return route.abort();
+    });
+    await page.goto(url + '#import');
+    await page.waitForSelector('#import-preview:enabled',{state:'attached'});
+  }
+  try {
+    await launch();
+    const original = readFileSync('docs/examples/option-prices.csv','utf8');
+    const choose = value => page.setInputFiles('#import-prices',{name:'prices.csv',mimeType:'text/csv',buffer:Buffer.from(value)});
+    await choose(original.split('\n')[0]+'\nbad\n');
+    await page.click('#import-preview');
+    await page.waitForSelector('#import-save:disabled');
+    await page.click('#import-clear');
+    await choose(original+'bad\n');
+    await page.click('#import-preview');
+    await page.waitForSelector('#import-errors li');
+    assert.match(await page.textContent('#import-counts'),/1 price .*1 rejected .*unknown/);
+    for (const width of [390,1440]) {
+      await page.setViewportSize({width,height:850});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:join(workspace,'preview-'+width+'.png'),fullPage:true});
+    }
+    await page.click('#import-save');
+    await page.click('#import-rows button');
+    await page.waitForSelector('#import-errors li');
+    assert.match(await page.textContent('#import-heading'),/Saved/);
+    assert.deepEqual(errors,[]);
+    assert(!existsSync(spy));
+    console.log(workspace);
+  } finally {
+    server?.kill();
+    await browser.close();
+  }
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});
