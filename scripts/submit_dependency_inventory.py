@@ -22,7 +22,7 @@ if not resolved:
 print(json.dumps({
     "version": 0, "sha": os.environ["GITHUB_SHA"], "ref": "refs/heads/main",
     "job": {"id": os.environ["GITHUB_RUN_ID"], "correlator": "drift-hash-lock-baseline"},
-    "detector": {"name": "drift-hash-lock", "version": "1", "url": "https://github.com/ranasid17/drift-quant"},
+    "detector": {"name": "drift-hash-lock", "version": "1", "url": "https://github.com/" + os.environ["GITHUB_REPOSITORY"]},
     "scanned": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     "manifests": {"requirements.lock": {"name": "requirements.lock", "file": {"source_location": "requirements.lock"}, "resolved": resolved}},
 }))
