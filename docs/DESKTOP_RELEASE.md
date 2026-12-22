@@ -1,4 +1,8 @@
-# Drift v0.1.0-beta.3 release roadmap
+# OpenMarketKit desktop packaging
+
+Run `python scripts/package_desktop.py 0.2.0-rc.1 --output /tmp/omk-build` from a clean committed candidate. Check both ZIPs and their adjacent SHA-256 files inside OpenMarketKit-0.2.0-rc.1. Launcher names now use OpenMarketKit. Preserve the drift-web Compose project and archive, verify the included revision, and run the host checks below against copies. Never republish a historical tag.
+
+## Historical Drift v0.1.0-beta.3 release roadmap
 
 ## Build both downloads (#125)
 

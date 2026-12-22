@@ -1,0 +1,24 @@
+name: Bug report
+description: Reproduce unexpected behavior
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples only. Omit keys and vendor data. Report vulnerabilities privately through Security.
+  - type: textarea
+    id: detail0
+    attributes:
+      label: Version and platform
+    validations:
+      required: true
+  - type: textarea
+    id: detail1
+    attributes:
+      label: Synthetic steps
+    validations:
+      required: true
+  - type: textarea
+    id: detail2
+    attributes:
+      label: Expected and observed results
+    validations:
+      required: true
