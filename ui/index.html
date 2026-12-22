@@ -125,6 +125,15 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 #opt-detail{overflow-wrap:anywhere}
 #opt-chart{width:100%;max-width:880px;background:var(--raised);border-radius:6px}
 @media(max-width:640px){#option-fields label{flex-basis:100%}}
+#health-panel {border-top:2px solid var(--focus);margin-top:1rem;padding-block:1.25rem}
+#health-panel td {white-space:nowrap}
+#health-panel :is(td,th):is(:nth-child(5),:nth-child(7)) {text-align:right}
+#health-panel .actions {margin-block:1rem}
+#health-evidence {width:min(35rem,94vw);border:1px solid var(--control);background:var(--surface);color:var(--text);padding:1.4rem}
+#health-evidence::backdrop {background:rgb(15 32 50 / .45)}
+#health-fields {display:grid;grid-template-columns: minmax(6rem,32%) 1fr;gap:.5rem}
+#health-fields dt {color:var(--muted)}
+#health-fields dd {margin:0;overflow-wrap:anywhere}
 </style></head><body>
 <a class="skip-link" href="#workspace">Skip to workspace</a>
 <header><div class="shell"><h1>OpenMarketKit</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#saved">Saved data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
@@ -309,6 +318,21 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <div id="dataset-table" class="scroll" role="region" aria-label="Saved daily bars" aria-describedby="dataset-table-hint" tabindex="0"><table><thead><tr><th>Date</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead><tbody id="dataset-rows"></tbody></table></div>
 
 <details><summary>Data lineage</summary><table class="lineage-table" aria-label="Saved data lineage"><tbody id="dataset-lineage"></tbody></table></details></div>
+<div id="health-panel" hidden>
+<div class="line"><h3 tabindex="-1" id="health-title">Data Health</h3><button class="secondary" id="health-close">Back to datasets</button></div>
+<p role="status" id="health-counts"></p>
+<p class="muted" id="health-scope"></p>
+<div id="health-filters" class="controls"></div>
+<p id="health-matches" role="status"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Contract-day evidence">
+<table><thead><tr><th>Request</th><th>Session</th><th>Underlying</th><th>Expiry</th><th>Strike</th><th>Side</th><th>Close (USD)</th><th>Checks</th></tr></thead>
+<tbody id="health-body"></tbody></table></div>
+<div class="actions"><button id="health-prev" class="secondary">Previous</button><button id="health-next" class="secondary">Next</button></div>
+<details id="health-rejected"><summary></summary><ol></ol><button class="secondary">More rejected rows</button></details>
+<dialog id="health-evidence" aria-labelledby="health-detail-title">
+<form method="dialog"><div class="line"><h3 id="health-detail-title">Evidence</h3><button autofocus>Close</button></div></form>
+<p id="health-reason"></p><dl id="health-fields"></dl>
+</dialog></div>
 </section>
 <details><summary>About OpenMarketKit</summary><p>Formerly Drift · Apache 2.0. Saved data stays in the local workspace. New downloads use your Massive access.</p></details>
 </main><script>

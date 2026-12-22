@@ -16,6 +16,7 @@ from drift_data.option_audit import audit
 from drift_data.option_download import cancel, run, start
 from drift_data.option_plan import save_plan
 from drift_data.option_input import from_bundle, from_job
+from drift_data.option_health import saved_health
 from drift_data.option_export import export_bundle, open_bundle
 from drift_data.options import Selection, acquire
 from drift_data.provider.aggregate_contract import NY
@@ -80,6 +81,7 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(portable.imported_at, imported)
         self.assertEqual(portable.selection, local.selection)
         self.assertEqual(portable.adjustments, local.adjustments)
+        self.assertIn("OCC 57734", saved_health(self.root, job)["rows"][0]["adjustments"])
         self.assertEqual(portable.contracts, local.contracts)
         self.assertEqual(portable.source_id, job)
         self.assertEqual(portable.file_hashes, (("bundle", hashlib.sha256(data).hexdigest()),))
@@ -168,6 +170,7 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(run(self.root, job, **self.options)["status"], "incomplete")
         report = audit(self.config, job)
         self.assertEqual(report["option_coverage"][0]["status"], "not_entitled")
+        self.assertEqual(saved_health(self.root, job)["outcomes"], {"denied": 1})
         self.assertEqual(report["capabilities"]["adjustments"], "not_applicable")
         self.assertEqual(run(self.root, job, **self.options)["status"], "complete")
         self.assertEqual(audit(self.config, job)["capabilities"]["pricing"], "ready")
@@ -194,6 +197,7 @@ class DailyTests(unittest.TestCase):
     def test_partial_underlying_coverage_and_unsupported_deliverable(self):
         snapshot = self.chain(BEFORE, dict(contract(90), shares_per_contract=50))
         job = start(self.root, save_plan(self.root, [snapshot])["plan"])["job"]
+        self.assertIn("Unsupported deliverable", saved_health(self.root, job)["rows"][0]["issues"])
         task = dict(id="day", symbol="XLE", endpoint="day", sessions=[{"date": str(BEFORE)}])
         diagnostic = {"missing": [str(BEFORE)]}
         state = {"partitions": {"day": dict(status="complete", diagnostic=diagnostic)}}

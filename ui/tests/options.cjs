@@ -70,6 +70,24 @@ async function run() {
     await field('auth').waitFor();
     await page.locator('nav a[href="#saved"]').click();
     await field('opt-saved').locator('a').waitFor();
+    const health = field('opt-saved').getByRole('button',{name:/Health for/});
+    const id = (await field('opt-saved').locator('a').getAttribute('href')).split('/').pop();
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/options/health')), health.press('Enter')]);
+    const report = await response.json();
+    const cli = JSON.parse(execFileSync(process.env.PYTHON || 'python',
+      ['-m','drift_data','options-health','--workspace',join(workspace,'fixture-options'),'--id',id]));
+    assert.deepEqual(report, cli);
+    await page.waitForSelector('#health-body button');
+    assert.match(await field('health-counts').textContent(), /Successful requests 8\/8 .*Prices 6\/8/);
+    await page.selectOption('#health-filters [name=outcome]', 'empty');
+    assert.equal(await page.locator('#health-body tr').count(),2);
+    const selected = page.locator('#health-body button').first();
+    await selected.press('Enter');
+    assert.match(await field('health-reason').textContent(), /no bar/);
+    await page.keyboard.press('Escape');
+    assert(await selected.evaluate(el => el === document.activeElement));
+    await field('health-close').click();
     await field('opt-saved').locator('a').press('Enter');
     await page.locator('#opt-explorer:visible, #opt-library-error:not(:empty)').first().waitFor({timeout: 4000}).catch(async () => {
       throw Error(JSON.stringify([page.url(),errors,await field('page-saved').innerText()]));

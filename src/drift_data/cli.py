@@ -116,7 +116,20 @@ def main(argv=None):
         command.add_argument("--job", required=True)
     verify_options = commands.add_parser("options-verify", help="Verify a local options ZIP offline.")
     verify_options.add_argument("--bundle", required=True)
+    health = commands.add_parser("options-health", help="Explain a saved option job or import offline.")
+    health.add_argument("--workspace", required=True)
+    health.add_argument("--id", required=True)
     args = parser.parse_args(argv)
+    if args.command == "options-health":
+        from pathlib import Path
+        from .option_health import saved_health
+        from .storage.store import StorageError
+        try:
+            print(json.dumps(saved_health(Path(args.workspace), args.id), sort_keys=True))
+        except (OSError, sqlite3.Error, StorageError, ValueError, KeyError, TypeError):
+            print("options_health_unavailable", file=sys.stderr)
+            return int(ExitCode.INTEGRITY)
+        return int(ExitCode.OK)
     if args.command == "options-verify":
         from drift_data.option_export import open_bundle, MAX_BYTES
         from drift_data.storage.store import StorageError

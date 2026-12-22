@@ -181,6 +181,10 @@ def handle(app, env, session_id, action):
         data = json.loads(env['wsgi.input'].read(size))
         if not isinstance(data, dict):
             raise ValueError()
+        if action == 'health':
+            from drift_data.option_health import saved_health
+            key = data['id']
+            return saved_health(root if len(key) == 32 else app.workspace, key)
         with app.lock:
             app._expire()
             if not app.session or app.session['id'] != session_id:

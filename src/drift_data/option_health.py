@@ -15,12 +15,12 @@ def sessions():
     return frozenset(day.date() for day in calendar.sessions)
 
 
-def outcome(row, job_status):
+def outcome(row):
     if row.request_status == "incomplete":
         if row.attempt_status:
             return "failed"
-        if job_status in ("paused", "cancelled"):
-            return "never attempted"
+        # Legacy jobs do not persist an in-flight marker. A blank result may
+        # have been interrupted before the response was written.
         return "incomplete"
     return {"no_bar_returned": "empty", "not_entitled": "denied"}.get(
         row.request_status, row.request_status or "unknown")
@@ -65,7 +65,7 @@ def health(dataset, rejected=()):
     seen = defaultdict(list)
     for row in dataset.rows:
         day, bar = row.key, row.bar
-        state = outcome(row, dataset.job_status)
+        state = outcome(row)
         issues = list(validate(row, calendar, bounds))
         if tasks and (str(day.session), day.contract_id) not in selected:
             issues.append("Outside selection")
@@ -96,3 +96,19 @@ def health(dataset, rejected=()):
                   adjustments=links, rows=rows, rejected=list(rejected),
                   findings=json.loads(dataset.findings or b"[]"))
     return json.loads(json.dumps(result, default=str))
+
+
+def saved_health(root, key):
+    """Resolve a local daily job or an immutable import by its full ID."""
+    import re
+    from .option_input import from_job
+    if re.fullmatch("[a-f0-9]{32}", key):
+        return health(from_job(root, key))
+    if not re.fullmatch("[a-f0-9]{64}", key):
+        raise ValueError("Invalid dataset ID")
+    try:
+        from .option_import import reopen
+    except ImportError:
+        raise ValueError("Import support unavailable") from None
+    dataset, info = reopen(root, key)
+    return health(dataset, info["rejected"])
