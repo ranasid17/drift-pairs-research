@@ -51,6 +51,18 @@ def inspect(root, create):
     folder = root / 'downloads/v1/datasets' / stock
     bundle = export_bundle(root, job)
     manifest, tables = open_bundle(bundle)
+    # Read the actual archive written by the old release before re-export.
+    original = root / "original-options.zip"
+    if create:
+        original.write_bytes(bundle)
+    elif Path.cwd().resolve() == Path(__file__).resolve().parents[1]:
+        from drift_data.option_input import from_bundle, from_job
+        local = from_job(root, job)
+        portable = from_bundle(original.read_bytes())
+        def facts(source):
+            return [(r.key, r.bar, r.request_status) for r in source.rows]
+        if facts(local) != facts(portable) or local.selection != portable.selection:
+            raise RuntimeError("Legacy archive evidence differs")
     print(json.dumps(dict(stock=stock, job=job, checkpoint=pending, rows=saved['row_count'],
                           parquet=digest((folder / 'bars.parquet').read_bytes()),
                           bundle=digest(bundle), manifest=digest(json.dumps(manifest, sort_keys=True).encode()),

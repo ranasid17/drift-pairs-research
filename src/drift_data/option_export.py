@@ -99,14 +99,14 @@ def decode(name, data, count):
     return rows
 
 
-def export_bundle(root, job):
+def job_tables(root, job, *, require_complete=False, receipts=None):
     store = Store(root)
     with store._lock("option-run", identifier(job, 32)):
         plan, state = read_job(store, job)
-        if state["status"] != "complete":
+        if require_complete and state["status"] != "complete":
             raise ContractError("Finish the download before exporting.")
-        report = audit(SimpleNamespace(data_root=root), job)
-        if report["capabilities"]["coverage"] != "ready":
+        report = audit(SimpleNamespace(data_root=root), job, receipts=receipts)
+        if require_complete and report["capabilities"]["coverage"] != "ready":
             raise ContractError("Incomplete coverage.")
         tables = {name: report.pop(name) for name in NAMES if name in report}
         contracts, listings = [], []
@@ -124,6 +124,11 @@ def export_bundle(root, job):
                 fields = ("schema_version", "snapshot_id", "source_ref", "ticker", "contract_id")
                 listings.append({"session": day, **{key: row[key] for key in fields}})
         tables.update(option_contracts=contracts, option_listings=listings)
+    return plan, state, report, tables
+
+
+def export_bundle(root, job):
+    plan, _, report, tables = job_tables(root, job, require_complete=True)
     stream = BytesIO()
     files = {}
     with ZipFile(stream, "w") as archive:

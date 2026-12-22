@@ -1,3 +1,4 @@
+import hashlib
 from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
@@ -14,6 +15,7 @@ from unittest.mock import Mock, patch
 from drift_data.option_audit import audit
 from drift_data.option_download import cancel, run, start
 from drift_data.option_plan import save_plan
+from drift_data.option_input import from_bundle, from_job
 from drift_data.option_export import export_bundle, open_bundle
 from drift_data.options import Selection, acquire
 from drift_data.provider.aggregate_contract import NY
@@ -60,6 +62,37 @@ class DailyTests(unittest.TestCase):
         result = acquire(self.root, selection, **self.options)
         self.assertEqual(result["status"], "observed")
         return result["snapshot"]
+
+    def test_read_only_input_includes_unfinished_and_empty_days(self):
+        old, new = contract(90), contract(45)
+        plan = save_plan(self.root, [self.chain(BEFORE, old), self.chain(AFTER, new)])
+        job = start(self.root, plan["plan"])["job"]
+        self.adapter.send.side_effect = [price(old, BEFORE), response([], ticker=new["ticker"], adjusted=False)]
+        run(self.root, job, limit=1, **self.options)
+        partial = from_job(self.root, job)
+        self.assertEqual(partial.rows[1].request_status, "incomplete")
+        self.assertIsNone(partial.rows[1].retrieved_at)
+        run(self.root, job, **self.options)
+        local = from_job(self.root, job)
+        imported = datetime.fromisoformat("2026-01-01T00:00:00+00:00")
+        data = export_bundle(self.root, job)
+        portable = from_bundle(data, imported_at=imported)
+        self.assertEqual(portable.imported_at, imported)
+        self.assertEqual(portable.selection, local.selection)
+        self.assertEqual(portable.adjustments, local.adjustments)
+        self.assertEqual(portable.contracts, local.contracts)
+        self.assertEqual(portable.source_id, job)
+        self.assertEqual(portable.file_hashes, (("bundle", hashlib.sha256(data).hexdigest()),))
+        for a, b in zip(local.rows, portable.rows, strict=True):
+            self.assertEqual((a.key, a.bar, a.listing_ref), (b.key, b.bar, b.listing_ref))
+            self.assertTrue(a.retrieved_at)
+            self.assertTrue(a.body_hash)
+            self.assertIsNone(b.retrieved_at)
+        self.assertEqual(portable.rows[0].key.session, BEFORE)
+        self.assertIsNone(portable.rows[0].bar.published_at)
+        self.assertEqual(portable.rows[1].request_status, "no_bar_returned")
+        self.assertIsNone(portable.rows[1].bar)
+        self.assertEqual(partial.rows[1].request_status, "incomplete")
 
     def test_split_pause_resume_reuse_and_refresh(self):
         old, new = contract(90), contract(45)
