@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenMarketKit · Design review</title>
+<link rel="stylesheet" href="../ui/workspace.css">
+<style>
+main{max-width:1040px}h2{margin-top:1rem}small{color:var(--muted)}
+summary{padding:.75rem 0;cursor:pointer;color:var(--accent);font-weight:600}
+section{scroll-margin-top:1rem}label{min-width:0}select{max-width:100%}
+</style></head>
+<body><header><div class="shell"><h1>OpenMarketKit</h1>
+<nav aria-label="Layout examples"><a href="#library">Library</a><a href="#acquire">Acquire</a>
+<a href="#health">Health</a><a href="#compare">Compare</a></nav></div></header>
+<main>
+<p><strong>Design review</strong> · Static examples with synthetic data. Follow the links to inspect each layout.</p>
+<section id="library"><small>01 / Offline · Saved locally</small>
+<h2>Library</h2><div class="scroll-table" tabindex="0" role="region" aria-label="Saved datasets">
+<table><thead><tr><th>Underlying</th><th>Sessions</th><th>Version</th><th class="numeric">Prices</th></tr></thead>
+<tbody><tr><th><a href="#health">TEST options</a></th><td>2–3 Jan 2025</td><td>A</td><td class="numeric">5 of 8</td></tr>
+<tr><th><a href="#compare">TEST options</a></th><td>2–3 Jan 2025</td><td>B</td><td class="numeric">6 of 8</td></tr></tbody></table></div>
+<details><summary>Layout notes</summary>Keep identity first and count columns right aligned. On narrow screens scroll the table within its boundary. Empty library text should offer the example before asking for credentials.</details></section>
+<section id="acquire"><small>02 / File import · Checking rows</small><h2>Acquire</h2>
+<div class="controls"><label>Source<select><option>Daily options CSV</option></select></label>
+<label>Price basis<select><option>Raw trades</option></select></label>
+<a class="button-link" href="#health">Inspect results</a></div>
+<p>6 of 8 requests complete</p><progress class="progress" aria-label="Complete requests" max="8" value="6"></progress>
+<details><summary>Busy and error states</summary>Stack controls before truncating labels. Keep progress beside Stop. For a malformed row show “Row 7 · Expiration precedes session. Correct the date and retry.” Preserve source choices.</details></section>
+<section id="health"><small>03 / TEST · 3 Jan 2025 · Expiry 17 Jan</small><h2>Data Health</h2>
+<div class="inspection"><div class="scroll-table" tabindex="0" role="region" aria-label="Option chain">
+<table><thead><tr><th>Call</th><th>Strike</th><th>Put</th></tr></thead>
+<tbody><tr><td>6.10</td><th>95</th><td><a href="#evidence">No bar</a></td></tr>
+<tr><td>Denied</td><th>100</th><td>Interrupted</td></tr></tbody></table></div>
+<div role="region" aria-label="Selected contract" class="evidence" id="evidence" tabindex="-1"><strong>95 put · No bar</strong><p>Listed on 3 Jan. The request succeeded with no price. The cause is unknown.</p></div></div>
+<details><summary>Selection and empty states</summary>Keep strike between sides. Evidence follows the chain on narrow screens. Return focus to the selected cell after closing. With no listings, show “Expected coverage unknown”.</details></section>
+<section id="compare"><small>04 / TEST · A → B</small><h2>Compare</h2>
+<div class="scroll-table" tabindex="0" role="region" aria-label="Changes"><table>
+<thead><tr><th>Session</th><th>Contract</th><th class="numeric">A</th><th class="numeric">B</th><th>Change</th></tr></thead>
+<tbody><tr><td>2 Jan</td><th>95 call</th><td class="numeric">6.10</td><td class="numeric">6.15</td><td>Revised</td></tr>
+<tr><td>3 Jan</td><th>100 put</th><td class="numeric">—</td><td class="numeric">1.02</td><td>Added</td></tr></tbody></table></div>
+<details><summary>Comparison and color guidance</summary>Keep both values in one row. Label incompatible bases instead of calculating a difference. On white, navy text has 9.44:1 contrast. Use the 4.22:1 blue for focus and strokes, the 2.36:1 tint only for decoration. Tab through the links and controls to review focus.</details></section>
+</main></body></html>
