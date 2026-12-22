@@ -115,14 +115,14 @@ def alignment(config, acquisition, tasks):
     return "ready" if all((t["symbol"], t["session"]) in available for t in tasks) else "blocked"
 
 
-def audit(config, job, *, acquisition=None):
+def audit(config, job, *, acquisition=None, receipts=None):
     store = Store(config.data_root)
     plan, state = read_job(store, job)
     bars, coverage = [], []
     for task, result in zip(plan["tasks"], state["results"], strict=True):
         status = "incomplete"
         if result and result["status"] in SUCCESS:
-            bar = daily_bar(task, result, verified_body(store, task, result))
+            bar = daily_bar(task, result, verified_body(store, task, result, receipts=receipts))
             if bar:
                 bars.append(bar)
             status = "observed" if bar else "no_bar_returned"

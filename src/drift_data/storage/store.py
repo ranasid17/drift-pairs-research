@@ -416,7 +416,7 @@ class Store:
                 db.execute("INSERT INTO objects VALUES (?,?,?)", ("snapshot",snapshot,manifest["manifest_hash"]))
             return manifest["manifest_hash"]
 
-    def read_snapshot(self, snapshot):
+    def read_snapshot(self, snapshot, *, receipts=None):
         _name(snapshot)
         root = self.root / "raw" / snapshot
         manifest = self._read(root / "manifest.json")
@@ -436,6 +436,8 @@ class Store:
             part = self._verify_partition(root / directory, snapshot, manifest["config_hash"], name)
             if not part["complete"] or part["manifest_hash"] != item["manifest_hash"]:
                 raise StorageError("partition manifest mismatch")
+            if receipts is not None:
+                receipts[snapshot, name] = tuple(e["raw_request_manifest"] for e in part["pages"])
             result[name] = tuple(gzip.decompress((root / directory / e["file"]).read_bytes()) for e in part["pages"])
         return result
 

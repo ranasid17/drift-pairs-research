@@ -29,9 +29,9 @@ def read_job(store, job):
     return plan, state
 
 
-def verified_body(store, task, result):
+def verified_body(store, task, result, *, receipts=None):
     selection = selection_for(task)
-    pages = store.read_snapshot(identifier(result["snapshot"], 32))
+    pages = store.read_snapshot(identifier(result["snapshot"], 32), receipts=receipts)
     if set(pages) != {selection.partition} or len(pages[selection.partition]) != 1:
         raise StorageError("Daily evidence mismatch.")
     body = pages[selection.partition][0]
