@@ -51,8 +51,8 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r
 FROM base AS web
 COPY --from=web-build /opt/venv /opt/venv
 WORKDIR /app
-COPY ui/app.py ui/options.py ui/connection.py ui/download_store.py ui/jobs.py ui/library.py ui/provider_adapter.py ./ui/
-COPY ui/workspace.css ui/index.html ui/options.js ui/connection.js ui/library.js ui/coverage.js ./ui/
+COPY ui/imports.py ui/app.py ui/options.py ui/connection.py ui/download_store.py ui/jobs.py ui/library.py ui/provider_adapter.py ./ui/
+COPY ui/imports.js ui/workspace.css ui/index.html ui/options.js ui/connection.js ui/library.js ui/coverage.js ./ui/
 RUN install -d -m 0700 -o 10001 -g 10001 /workspace
 USER 10001:10001
 STOPSIGNAL SIGINT

@@ -136,7 +136,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 #health-fields dd {margin:0;overflow-wrap:anywhere}
 </style></head><body>
 <a class="skip-link" href="#workspace">Skip to workspace</a>
-<header><div class="shell"><h1>OpenMarketKit</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#saved">Saved data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
+<header><div class="shell"><h1>OpenMarketKit</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#import">Import</a><a href="#saved">Saved data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
 <main id="workspace">
 <div id="workspace-status" role="status" aria-atomic="true" class="sr-only"></div>
 <p id="fixture" class="banner" hidden><strong>Offline fixture</strong> · Use only a demo key. All provider responses are simulated.</p>
@@ -243,7 +243,36 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <button id="cancel" class="secondary" hidden>Cancel download</button>
 </section>
 </div>
+<section id="page-import" hidden>
+<div class="line"><h2 id="import-title" tabindex="-1">Import daily options</h2>
+<button class="secondary" id="open-example" disabled>Try synthetic example</button></div>
+<p>Choose raw USD trade prices per share, with volume in contracts and New York sessions.</p>
+<form id="import-form">
+<div class="controls">
+<label>Prices CSV or Drift ZIP<input type="file" id="import-prices" accept=".csv,.zip" required></label>
+<label>Dated listings CSV (optional)<input type="file" id="import-listings" accept=".csv"></label>
+</div>
+<p class="muted">CSV files together up to 4 MiB and 25,000 rows · Drift Parquet ZIP up to 64 MiB</p>
+<div class="actions"><button id="import-preview" disabled>Preview files</button>
+<a id="prices-template" download="prices.csv">Prices template</a>
+<a id="listings-template" download="listings.csv">Listings template</a></div>
+</form>
+<p id="import-status" role="status"></p>
+<div id="import-result" hidden>
+<h3 id="import-heading" tabindex="-1"></h3>
+<p id="import-counts"></p><p id="example-summary"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Price preview"><table>
+<caption>Up to 10 contract-days</caption>
+<thead><tr><th>Underlying</th><th>Session</th><th>Expiry</th><th>Side</th><th>Strike</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead>
+<tbody id="import-sample"></tbody></table></div>
+<p id="import-extra"></p>
+<details id="import-errors"><summary></summary><ol></ol><button class="secondary">More errors</button></details>
+<div class="actions"><button id="import-save">Save dataset</button><button id="import-clear" class="secondary">Discard preview</button></div>
+</div>
+</section>
 <section id="page-saved" hidden><h2 id="saved-title" tabindex="-1">Saved data</h2><p>Raw prices can jump at splits. Split-adjusted prices account for splits only.</p>
+<div id="import-library" hidden><h3>Imported options</h3><div class="scroll"><table aria-label="Imported options"><thead><tr><th>Dataset</th><th>Sessions</th><th>Prices</th><th>Saved</th></tr></thead><tbody id="import-rows"></tbody></table></div></div>
+<p id="import-library-error" role="alert"></p>
 <details id="library-catalog" open><summary>Browse saved datasets</summary>
 <form id="library-controls" role="search" aria-label="Saved data">
 <label>Filter by ticker <input id="library-filter" maxlength="16" autocomplete="off" spellcheck="false"></label>
@@ -386,7 +415,7 @@ function applyTheme(){document.documentElement.dataset.theme=theme==='system'?(t
 $('theme').onchange=()=>{theme=$('theme').value;try { localStorage.setItem('drift-theme',theme); } catch (_) {} applyTheme();};
 themeQuery.addEventListener('change',applyTheme);
 applyTheme();
-const viewTitles = {new:'workspace-title',saved:'saved-title'};
+const viewTitles = {import:'import-title',new:'workspace-title',saved:'saved-title'};
 let activeView;
 function announce(message) {
   const status = $('workspace-status');
@@ -394,7 +423,7 @@ function announce(message) {
 }
 function routeWorkspace(moveFocus = false) {
   const route = location.hash.slice(1).split('/')[0];
-  const tab = route === 'saved' ? route : 'new';
+  const tab = ['saved','import'].includes(route) ? route : 'new';
   for (const link of document.querySelectorAll('nav a')) {
     const active = link.hash === '#' + tab;
     document.getElementById('page-' + link.hash.slice(1)).hidden = !active;
@@ -410,4 +439,4 @@ document.querySelector('.skip-link').onclick = event => {
 };
 window.addEventListener('hashchange', () => routeWorkspace(true));
 routeWorkspace();
-</script><script src="/coverage.js"></script><script src="/connection.js"></script><script src="/library.js"></script><script src="/options.js"></script></body></html>
+</script><script src="/coverage.js"></script><script src="/connection.js"></script><script src="/library.js"></script><script src="/options.js"></script><script src="/imports.js"></script></body></html>
