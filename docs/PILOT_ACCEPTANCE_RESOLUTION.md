@@ -123,7 +123,7 @@ The seven new historical reference responses are new snapshots with separate
 request reservations. The original 88-attempt acquisition and its state are not
 resumed or rewritten. No price/minute downloads, paid upgrade, QUSA credential
 access, model, signal, portfolio or backtest occurs. Native and Docker proof plus
-final CI/checkpoint identities are recorded in the PR and STATUS.md.
+final CI/checkpoint identities are recorded in the PR and [STATUS](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/STATUS.md).
 
 ## Handoff after owner review
 

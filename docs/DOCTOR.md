@@ -198,7 +198,7 @@ Original states, as-of instants and implementation fingerprints remain unchanged
 Different implementation fingerprints are allowed only as historical provenance:
 current code reinterprets their compatible raw endpoint evidence. This does not
 prove original source authenticity; the implementation-source audit is documented
-separately in D2_ACCEPTANCE_REVIEW.md. Conflicting frozen schedules, endpoint
+separately in [D2 ACCEPTANCE REVIEW](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/D2_ACCEPTANCE_REVIEW.md). Conflicting frozen schedules, endpoint
 versions, hosts or instrument identifiers are rejected.
 
 The newest captured as-of wins for the same ticker/endpoint/requested interval;
