@@ -328,6 +328,142 @@
     execute(download);
   }
 
+  const panel = $('health-panel');
+  let healthRevision = 0;
+
+  function inspectRow(row) {
+    const reasons = {
+      observed: 'A daily trade bar was returned.',
+      empty: 'The request succeeded with no bar. Trading activity is unknown.',
+      denied: 'Access was denied. Check provider entitlements.',
+      interrupted: 'Acquisition stopped before completion. Inspect the saved job.',
+      incomplete: 'Completion is unknown. Inspect the original job.',
+      failed: 'The request failed. Review the attempt before resuming the job.',
+      'never attempted': 'No attempt was recorded. Check the saved job controls.',
+      unknown: 'No request evidence was supplied. Check the source file.',
+      excluded: 'This row is outside the selected scope.'
+    };
+    $('health-detail-title').textContent = [row.underlying, row.session, row.strike, row.side].join(' · ');
+    $('health-reason').textContent = [reasons[row.outcome], ...row.issues].join(' ');
+    const fields = $('health-fields');
+    fields.replaceChildren();
+    const bar = row.bar;
+    for (const [label, value] of [
+      ['Expiry',row.expiry], ['Close (USD)',bar?.close], ['Open / high / low',bar && [bar.open,bar.high,bar.low].join(' / ')],
+      ['Volume',bar?.volume], ['Price source',bar?.source_ref], ['Snapshot',bar?.snapshot],
+      ['Listing',row.listing], ['Request',row.request], ['Attempt',row.attempt],
+      ['Retrieved',row.retrieved], ['Contract ID',row.contract], ['Adjustments',row.adjustments.join(', ') || null]
+    ]) {
+      const term = document.createElement('dt'), detail = document.createElement('dd');
+      term.textContent = label;
+      detail.textContent = value ?? 'Unavailable';
+      fields.append(term,detail);
+    }
+    $('health-evidence').showModal();
+  }
+
+  function displayHealth(report) {
+    const fraction = value => report.selected == null ? (value ?? 'unknown') : value + '/' + report.selected;
+    $('health-counts').textContent = [
+      report.listings ? report.listings + ' dated listings' : 'Listing evidence unavailable', 'Successful requests ' + fraction(report.successful),
+      'Prices ' + fraction(report.prices), report.selected == null ? 'Expected coverage unknown' : report.selected + ' selected'
+    ].join(' · ');
+    const outcomes = Object.entries(report.outcomes).map(([name,count]) => count + ' ' + name);
+    $('health-scope').textContent = [outcomes.join(' · '), report.discovery, report.underlying,
+      ...report.findings.map(f => f.join(' · '))].join('. ');
+    const filters = $('health-filters');
+    filters.replaceChildren();
+    let page = 0;
+    function render() {
+      const matches = report.rows.filter(row => [...filters.querySelectorAll('select')].every(
+        select => !select.value || row[select.name] === select.value));
+      const start = page * 50;
+      $('health-matches').textContent = matches.length ? (start+1) + '–' + Math.min(start+50,matches.length) +
+        ' of ' + matches.length + ' matching contract-days' : 'No matching contract-days';
+      $('health-prev').disabled = !page;
+      $('health-next').disabled = start+50 >= matches.length;
+      const body = $('health-body');
+      body.replaceChildren();
+      for (const row of matches.slice(start,start+50)) {
+        const tr = body.insertRow();
+        for (const value of [row.session,row.underlying,row.expiry,row.strike,row.side,row.bar?.close ?? '—']) {
+          tr.insertCell().textContent = value;
+        }
+        const control = button(row.outcome, () => inspectRow(row));
+        control.setAttribute('aria-label', [row.outcome,row.session,row.underlying,row.expiry,row.strike,row.side].join(' '));
+        tr.insertCell(0).append(control);
+        tr.insertCell().textContent = [...row.issues, ...row.adjustments].join(' · ') || '—';
+      }
+    }
+    for (const field of ['session','expiry','strike','outcome']) {
+      const label = document.createElement('label'), select = document.createElement('select');
+      select.name = field;
+      label.textContent = field[0].toUpperCase() + field.slice(1);
+      select.add(new Option('All',''));
+      const values = unique(report.rows.map(row => row[field]));
+      if (field === 'strike') values.sort((a,b) => Number(a)-Number(b));
+      for (const value of values) select.add(new Option(value,value));
+      select.onchange = () => { page = 0; render(); };
+      label.append(select);
+      filters.append(label);
+    }
+    $('health-prev').onclick = () => { page--; render(); };
+    $('health-next').onclick = () => { page++; render(); };
+    render();
+    const rejected = $('health-rejected'), list = rejected.querySelector('ol'), more = rejected.querySelector('button');
+    rejected.hidden = !report.rejected.length;
+    rejected.querySelector('summary').textContent = report.rejected.length + ' excluded source records';
+    list.replaceChildren();
+    more.onclick = () => {
+      for (const item of report.rejected.slice(list.childElementCount,list.childElementCount+50)) {
+        const li = document.createElement('li');
+        li.textContent = item.source_ref + ' · ' + item.reason;
+        list.append(li);
+      }
+      more.hidden = list.childElementCount >= report.rejected.length;
+    };
+    more.onclick();
+  }
+
+  function healthButton(id) {
+    const control = button('Health', async () => {
+      const revision = ++healthRevision;
+      panel.hidden = false;
+      $('health-title').textContent = 'Data Health · ' + id.slice(0,8);
+      $('health-title').focus();
+      panel.scrollIntoView({block:'start'});
+      $('health-counts').textContent = 'Checking saved evidence…';
+      $('health-scope').textContent = '';
+      $('health-filters').replaceChildren();
+      $('health-body').replaceChildren();
+      $('health-matches').textContent = '';
+      $('health-rejected').hidden = true;
+      $('health-prev').disabled = $('health-next').disabled = true;
+      $('health-close').onclick = () => { ++healthRevision; panel.hidden = true; control.focus(); };
+      try {
+        const result = await api('health', {id});
+        if (revision === healthRevision) displayHealth(result);
+      } catch {
+        if (revision === healthRevision) $('health-counts').textContent = 'Could not verify the saved evidence.';
+      }
+    });
+    control.setAttribute('aria-label', 'Health for ' + id.slice(0,8));
+    return control;
+  }
+
+  const imports = $('import-rows');
+  if (imports) {
+    new MutationObserver(() => {
+      for (const row of imports.rows) {
+        if (row.dataset.importId && !row.dataset.health) {
+          row.cells[0].append(' ', healthButton(row.dataset.importId));
+          row.dataset.health = 'ready';
+        }
+      }
+    }).observe(imports, {childList:true});
+  }
+  window.addEventListener('hashchange', () => { ++healthRevision; panel.hidden = true; });
+
   async function refresh() {
     const current = ++libraryRevision;
     try {
@@ -349,7 +485,7 @@
         const link = document.createElement('a');
         link.href = '#saved/options/' + item.job;
         link.textContent = item.symbols.join(', ') + ' · Options';
-        row.insertCell().append(link);
+        row.insertCell().append(link, ' ', healthButton(item.job));
         renderDateRange(row.insertCell(), item.start, item.end);
         row.insertCell().textContent = item.contracts;
         row.insertCell().textContent = item.bars + ' / ' + item.total;

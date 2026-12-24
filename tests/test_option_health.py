@@ -40,3 +40,31 @@ class HealthTests(unittest.TestCase):
         report = health(replace(source,selection=b'{"selected":[1,2,3,4,5,6,7,8]}'))
         self.assertEqual((report["successful"],report["prices"],report["selected"]), (6,5,8))
         self.assertEqual(report["outcomes"],dict(observed=5,empty=1,denied=1,interrupted=1))
+
+    def test_saved_import_parity(self):
+        from importlib.util import find_spec
+        if find_spec("drift_data.option_example") is None:
+            self.skipTest("Requires the M2 example")
+        from drift_data.option_import import catalog, save_examples
+        from drift_data.option_health import saved_health
+        from drift_data.cli import main
+        from contextlib import redirect_stdout
+        import io
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            save_examples(root)
+            for item in catalog(root):
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["options-health", "--workspace", tmp, "--id", item["id"]]), 0)
+                report = json.loads(output.getvalue())
+                self.assertEqual(report, saved_health(root, item["id"]))
+                self.assertEqual(report["prices"], item["prices"])
+                if item["source"] == "Synthetic A":
+                    self.assertEqual(report["outcomes"]["denied"], 1)
+                    self.assertEqual(report["outcomes"]["interrupted"], 1)
+                if item["source"].endswith("only"):
+                    self.assertIsNone(report["selected"])
