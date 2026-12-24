@@ -235,7 +235,8 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 </section>
 </div>
 <section id="page-import" hidden>
-<h2 id="import-title" tabindex="-1">Import daily options</h2>
+<div class="line"><h2 id="import-title" tabindex="-1">Import daily options</h2>
+<button class="secondary" id="open-example" disabled>Try synthetic example</button></div>
 <p>Choose raw USD trade prices per share, with volume in contracts and New York sessions.</p>
 <form id="import-form">
 <div class="controls">
@@ -250,7 +251,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p id="import-status" role="status"></p>
 <div id="import-result" hidden>
 <h3 id="import-heading" tabindex="-1"></h3>
-<p id="import-counts"></p>
+<p id="import-counts"></p><p id="example-summary"></p>
 <div class="scroll" tabindex="0" role="region" aria-label="Price preview"><table>
 <caption>Up to 10 contract-days</caption>
 <thead><tr><th>Underlying</th><th>Session</th><th>Expiry</th><th>Side</th><th>Strike</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Volume</th></tr></thead>

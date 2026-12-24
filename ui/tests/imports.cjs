@@ -33,6 +33,13 @@ async function run() {
   }
   try {
     await launch();
+    const oversized = {name:'large.csv',mimeType:'text/csv',buffer:Buffer.alloc(4*1024*1024+1)};
+    await page.setInputFiles('#import-prices',oversized);
+    await page.click('#import-preview');
+    assert.match(await page.textContent('#import-status'),/file sizes/);
+    await page.setInputFiles('#import-prices',{name:'bad.zip',mimeType:'application/zip',buffer:Buffer.from('broken')});
+    await page.click('#import-preview');
+    await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('file format'));
     const original = readFileSync('docs/examples/option-prices.csv','utf8');
     const choose = value => page.setInputFiles('#import-prices',{name:'prices.csv',mimeType:'text/csv',buffer:Buffer.from(value)});
     await choose(original.split('\n')[0]+'\nbad\n');
@@ -52,6 +59,20 @@ async function run() {
     await page.click('#import-rows button');
     await page.waitForSelector('#import-errors li');
     assert.match(await page.textContent('#import-heading'),/Saved/);
+    await page.click('#open-example');
+    await page.waitForSelector('#example-summary a');
+    assert.match(await page.textContent('#example-summary'), /6 successful requests · 1 empty · 1 denied · 1 interrupted/);
+    server.kill();
+    await once(server,'exit');
+    await launch();
+    await page.click('a[href="#saved"]');
+    await page.getByRole('button',{name:/SYNTHETIC B/}).click();
+    await page.waitForSelector('#example-summary a');
+    assert.match(await page.textContent('#import-counts'), /6 prices/);
+    assert.match(await page.textContent('#import-sample'), /6.15/);
+    await page.click('#example-summary a');
+    await page.getByRole('button',{name:/SYNTHETIC PRICES/}).click();
+    await page.waitForFunction(()=>document.querySelector('#import-counts').textContent.includes('unknown'));
     assert.deepEqual(errors,[]);
     assert(!existsSync(spy));
     console.log(workspace);
