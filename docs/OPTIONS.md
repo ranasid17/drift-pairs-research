@@ -271,4 +271,10 @@ can have up to 64 columns. The parser checks cancellation and a five-second
 deadline between lines. A local Python 3.15 run previewed 25,000 synthetic prices
 (1,563,964 bytes, one session, distinct strikes) in 0.32 seconds. This single
 measurement excludes upload, storage and browser rendering. Callers must bound
-input before reading bytes. Browser upload and confirmation are still pending.
+input before reading bytes. In the browser, confirmation expires after ten minutes. Drift v1 ZIPs are limited
+to 64 MiB, five Parquet members and the manifest. The verifier runs for up to 15 seconds.
+
+The built-in example includes a version 1 JSON record with a synthetic label and an
+optional selected map. Keys are the five listing columns joined by commas. Each value
+is observed, no_bar_returned, not_entitled or interrupted. Every selected key must
+match a dated listing, with a price exactly when observed. Prices alone omit the map.

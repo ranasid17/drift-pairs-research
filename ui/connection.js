@@ -57,6 +57,15 @@
     return result;
   }
 
+  window.importRequest = async (path, headers, body, signal) => {
+    const response = await fetch('/api/v1/imports/' + path, {
+      method: 'POST', headers: {...headers, 'X-CSRF-Token': session.csrf_token}, body, signal
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error.message);
+    return result;
+  };
+
   window.optionsApi = (path, body) => api('options/' + path, body);
 
   window.removeSavedDataset = async id => {
@@ -96,6 +105,8 @@
       const info = await api('session/bootstrap');
       if (current !== revision) return;
       session = info;
+      $('import-preview').disabled = $('open-example').disabled = false;
+      window.dispatchEvent(new Event('workspace-ready'));
       $('fixture').hidden = !info.fixture;
       $('key-label').textContent = info.fixture ? 'Demo key' : 'Massive API key';
       $('from').value ||= info.dates.start;
