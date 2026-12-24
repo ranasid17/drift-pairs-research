@@ -11,7 +11,7 @@
   smaller strike range. Option bars are unadjusted. See the [options guide](OPTIONS.md).
 - **Stock prices.** Choose raw or split-adjusted vendor daily bars. Raw prices can jump
   at splits. There is no dividend adjustment, total return, pair alignment or
-  research-readiness assessment. The separate [pilot decision](https://github.com/ranasid17/drift-pairs-research/issues/1)
+  research-readiness assessment. The separate [pilot decision](https://github.com/ranasid17/openmarketkit/issues/1)
   applies only to its reviewed XOM/XLE data. Minute coverage remains incomplete.
 - **Coverage.** Completed means the download was saved. A successful request
   can return partial or empty data. Missing sessions may have had no trades.

@@ -11,7 +11,7 @@ Git setup for workflows that still use it.
 Register a private app owned by ranasid17 with webhooks disabled and no OAuth,
 device flow, redirect URI, setup URL, organization or account permissions.
 Grant only repository Contents read and write, Issues write, Pull requests write, and
-mandatory Metadata read. Install on selected repositories: drift-pairs-research only.
+mandatory Metadata read. Install on selected repositories: openmarketkit only.
 Download a private key from the app settings and note the App ID.
 
 The helper requires Python 3.15, GitHub CLI and OpenSSL. No new Python packages,

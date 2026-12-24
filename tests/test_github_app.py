@@ -118,6 +118,9 @@ class GitHubAppTests(unittest.TestCase):
             self.assertEqual(api.call_args_list[-1].args, ("DELETE", "/installation/token", "SYNTHETIC"))
 
     def test_rename_requires_both_path_and_numeric_identity(self):
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(app.target_repository(), "ranasid17/openmarketkit")
+        self.assertIn("ranasid17/drift-pairs-research", app.TARGETS)
         for target in app.TARGETS:
             with patch.dict(os.environ, OMK_GITHUB_REPOSITORY=target), patch.object(app, "REPOSITORY", target):
                 self.assertEqual(app.target_repository(), target)

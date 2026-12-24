@@ -2,14 +2,14 @@
 
 Before the meeting, start Docker Desktop, open Drift and save a short stock sample. Keep that result available in **Saved data** for an offline walkthrough if live access is slow. Connect before screen sharing. Allow extra time for initial installation and provider rate limits.
 
-[Beta.3 download page and checksums](https://github.com/ranasid17/drift-pairs-research/releases/tag/v0.1.0-beta.3)
+[Beta.3 download page and checksums](https://github.com/ranasid17/openmarketkit/releases/tag/v0.1.0-beta.3)
 
 ## Install Drift
 
 | Computer | Install Docker Desktop once | Download Drift | Start / stop |
 | --- | --- | --- | --- |
-| Windows x64 (Intel or AMD) | [Windows setup](https://docs.docker.com/desktop/setup/install/windows-install/) | [Windows ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-Windows-x64.zip) | `Start Drift.bat` / `Stop Drift.bat` |
-| Mac with Apple Silicon | [Mac setup](https://docs.docker.com/desktop/setup/install/mac-install/) | [Mac ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-macOS-arm64.zip) | `Start Drift.command` / `Stop Drift.command` |
+| Windows x64 (Intel or AMD) | [Windows setup](https://docs.docker.com/desktop/setup/install/windows-install/) | [Windows ZIP](https://github.com/ranasid17/openmarketkit/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-Windows-x64.zip) | `Start Drift.bat` / `Stop Drift.bat` |
+| Mac with Apple Silicon | [Mac setup](https://docs.docker.com/desktop/setup/install/mac-install/) | [Mac ZIP](https://github.com/ranasid17/openmarketkit/releases/download/v0.1.0-beta.3/Drift-0.1.0-beta.3-macOS-arm64.zip) | `Start Drift.command` / `Stop Drift.command` |
 
 1. Open Docker Desktop and wait for the engine to start. On Windows, use Linux containers and follow any WSL 2 setup prompts.
 2. Stop any earlier copy of Drift. On Windows, right-click the ZIP and choose **Extract All**. On Mac, double-click the ZIP in Finder. Keep the extracted files together.

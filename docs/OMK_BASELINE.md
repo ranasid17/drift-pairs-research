@@ -4,7 +4,7 @@ The source candidate is 85b90f58b83c651ca29d5b083b0c4cda3d20da62. GitHub reporte
 
 ## Release evidence
 
-[Beta.4](https://github.com/ranasid17/drift-pairs-research/releases/tag/v0.1.0-beta.4) at 4f716bb3c38ac650a9a489df6e098bed9a2501d6 shipped listing discovery. Local copies of both published ZIPs matched GitHub's SHA-256 digests.
+[Beta.4](https://github.com/ranasid17/openmarketkit/releases/tag/v0.1.0-beta.4) at 4f716bb3c38ac650a9a489df6e098bed9a2501d6 shipped listing discovery. Local copies of both published ZIPs matched GitHub's SHA-256 digests.
 
 | Bundle | SHA-256 |
 |---|---|

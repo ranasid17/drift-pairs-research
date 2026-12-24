@@ -40,6 +40,6 @@ Reinstall after package edits. The UI tests bind loopback. For browser checks in
 
 ## Choosing work
 
-See the [roadmap](https://github.com/ranasid17/drift-pairs-research/issues/170). Good small contributions include a fictional late listing for #160, clearer CSV examples for #154 and keyboard review of #166. Discuss larger changes before implementation. Keep the data foundation separate from strategy code.
+See the [roadmap](https://github.com/ranasid17/openmarketkit/issues/170). Good small contributions include a fictional late listing for #160, clearer CSV examples for #154 and keyboard review of #166. Discuss larger changes before implementation. Keep the data foundation separate from strategy code.
 
 Open a draft against main or a predecessor branch. Describe behavior, tests and outstanding limits. Reference the issue and include synthetic desktop and narrow views for UI changes. In a stack, link predecessors, keep each diff focused and retarget in order. Maintainers manage labels, project fields, required checks and final review. See [historical pilot acceptance](docs/PILOT_ACCEPTANCE_RESOLUTION.md) for the original scope.

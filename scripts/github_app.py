@@ -12,9 +12,9 @@ import time
 import urllib.error
 import urllib.request
 
-CURRENT_REPOSITORY = "ranasid17/drift-pairs-research"
-NEXT_REPOSITORY = "ranasid17/openmarketkit"
-TARGETS = (CURRENT_REPOSITORY, NEXT_REPOSITORY)
+PREVIOUS_REPOSITORY = "ranasid17/drift-pairs-research"
+CURRENT_REPOSITORY = "ranasid17/openmarketkit"
+TARGETS = (CURRENT_REPOSITORY, PREVIOUS_REPOSITORY)
 REPOSITORY = CURRENT_REPOSITORY
 LEGACY_REPOSITORY = "ranasid17/drift-quant"
 REPOSITORY_ID = 1473827916
