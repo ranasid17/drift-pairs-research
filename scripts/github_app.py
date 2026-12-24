@@ -235,6 +235,50 @@ def create_commit(branch, message, create, token):
         raise AppError("Commit was created but its signature was not verified; inspect it before retrying.")
 
 
+class ReviewError(AppError):
+    """Fixed, user-facing review validation messages only."""
+
+
+RECOMMENDATIONS = {
+    "approve": "Recommend approval",
+    "fix": "Fix before approval",
+    "evidence": "Needs more evidence",
+}
+
+
+def review_comment(args, token):
+    if args.number < 1 or not args.base.strip() or not all(
+        re.fullmatch(r"[0-9a-f]{40}", oid) for oid in (args.head, args.base_sha)
+    ):
+        raise ReviewError("Provide the PR number, base branch and full commit IDs.")
+    # Accept the review on stdin so the command cannot be used to read a local file by path.
+    raw = sys.stdin.read(48001)
+    if not raw.strip() or len(raw) > 48000:
+        raise ReviewError("Expected a nonempty review of at most 48000 characters.")
+
+    path = f"/repos/{REPOSITORY}/pulls/{args.number}"
+
+    def current():
+        pr = api("GET", path, token)
+        return (pr["state"] == "open" and pr["base"]["ref"] == args.base
+                and pr["base"]["sha"] == args.base_sha and pr["head"]["sha"] == args.head)
+
+    if not current():
+        raise ReviewError("The PR closed or changed. Refresh the review before posting.")
+    body = (f"## Independent review · {RECOMMENDATIONS[args.recommendation]}\n\n"
+            f"Reviewed head `{args.head}` against `{args.base}` at `{args.base_sha}`.\n\n"
+            f"{raw.strip()}\n\n"
+            "_Advisory review by a separate agent, published through the shared GitHub App. "
+            "The owner decides whether to approve._")
+    if args.dry_run:
+        print(body)
+        return
+    result = api("POST", f"/repos/{REPOSITORY}/issues/{args.number}/comments", token, {"body": body})
+    print(result["html_url"])
+    if not current():
+        raise ReviewError("The PR changed during publication. The posted review requires a fresh check.")
+
+
 def target_repository():
     target = os.environ.get("OMK_GITHUB_REPOSITORY", CURRENT_REPOSITORY)
     if target not in TARGETS:
@@ -255,6 +299,13 @@ def main():
     commit.add_argument("--branch", required=True)
     commit.add_argument("--message", required=True)
     commit.add_argument("--create", action="store_true")
+    review = commands.add_parser("review-comment", help="Post a revision-specific advisory comment from stdin.")
+    review.add_argument("number", type=int)
+    review.add_argument("--head", required=True)
+    review.add_argument("--base", required=True)
+    review.add_argument("--base-sha", required=True)
+    review.add_argument("--recommendation", required=True, choices=RECOMMENDATIONS)
+    review.add_argument("--dry-run", action="store_true")
     gh = commands.add_parser("gh")
     gh.add_argument("arguments", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -278,9 +329,15 @@ def main():
             if args.command == "commit":
                 create_commit(args.branch, args.message, args.create, token)
                 return 0
+            if args.command == "review-comment":
+                review_comment(args, token)
+                return 0
             return run_gh(args.arguments, token)
         finally:
             api("DELETE", "/installation/token", token)
+    except ReviewError as error:
+        print(error, file=sys.stderr)
+        return 2
     except (AppError, OSError, ValueError, KeyError, TypeError, AttributeError, UnicodeError, subprocess.SubprocessError):
         # Do not interpolate exception text: it can contain paths or provider data.
         print("GitHub App operation failed. Verify setup, owner-only key files, scoped permissions and allowed commands; no credentials were logged.", file=sys.stderr)
