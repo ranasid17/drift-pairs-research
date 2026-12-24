@@ -2,7 +2,7 @@
 
 Formerly Drift · Local market data for quantitative research · Apache-2.0
 
-[Five-minute walkthrough](CONTRIBUTING.md#try-the-offline-example) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [MVP roadmap](https://github.com/ranasid17/drift-pairs-research/issues/170)
+[Five-minute walkthrough](CONTRIBUTING.md#try-the-offline-example) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [MVP roadmap](https://github.com/ranasid17/openmarketkit/issues/170)
 
 Download daily market data from Massive, inspect coverage and charts, and export results from a local browser workspace. Use up to 20 stock or ETF tickers per request, or review options for a single underlying ticker.
 
@@ -25,16 +25,16 @@ See [CSV conventions and limits](docs/OPTIONS.md).
 
 The current source includes a new identity and guided options form. The archived preview uses Drift launchers. Stop any previous service before switching versions. Both use the same local library. See [migration and backup](docs/OMK_BASELINE.md).
 
-[Windows x64 ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.4/Drift-0.1.0-beta.4-Windows-x64.zip) · [Apple Silicon Mac ZIP](https://github.com/ranasid17/drift-pairs-research/releases/download/v0.1.0-beta.4/Drift-0.1.0-beta.4-macOS-arm64.zip) · [Release notes and checksums](https://github.com/ranasid17/drift-pairs-research/releases/tag/v0.1.0-beta.4)
+[Windows x64 ZIP](https://github.com/ranasid17/openmarketkit/releases/download/v0.1.0-beta.4/Drift-0.1.0-beta.4-Windows-x64.zip) · [Apple Silicon Mac ZIP](https://github.com/ranasid17/openmarketkit/releases/download/v0.1.0-beta.4/Drift-0.1.0-beta.4-macOS-arm64.zip) · [Release notes and checksums](https://github.com/ranasid17/openmarketkit/releases/tag/v0.1.0-beta.4)
 
 1. Install and start Docker Desktop for [Windows](https://docs.docker.com/desktop/setup/install/windows-install/) or [Mac](https://docs.docker.com/desktop/setup/install/mac-install/).
 2. Stop any previous copy of Drift and extract the entire ZIP. Open the folder and double-click **Start Drift.bat** on Windows or **Start Drift.command** on Mac.
 3. When the browser opens, enter your own Massive key for new downloads. Reopen **Saved data** without connecting. When finished, disconnect and double-click **Stop Drift**.
 
-See the [five-minute demo](docs/U12_DEMO.md), [coverage and access limits](docs/UI_LIMITATIONS.md) and [options guide](docs/OPTIONS.md). Native checks for the preview are tracked for [Mac](https://github.com/ranasid17/drift-pairs-research/issues/126) and [Windows](https://github.com/ranasid17/drift-pairs-research/issues/95).
+See the [five-minute demo](docs/U12_DEMO.md), [coverage and access limits](docs/UI_LIMITATIONS.md) and [options guide](docs/OPTIONS.md). Native checks for the preview are tracked for [Mac](https://github.com/ranasid17/openmarketkit/issues/126) and [Windows](https://github.com/ranasid17/openmarketkit/issues/95).
 
-The [foundation milestone](https://github.com/ranasid17/drift-pairs-research/milestone/1)
-covers the separate XOM/XLE pilot. Its [owner acceptance](https://github.com/ranasid17/drift-pairs-research/issues/1)
+The [foundation milestone](https://github.com/ranasid17/openmarketkit/milestone/1)
+covers the separate XOM/XLE pilot. Its [owner acceptance](https://github.com/ranasid17/openmarketkit/issues/1)
 applies to daily data for December 9, 2024 through December 8, 2026.
 New UI downloads carry no pilot acceptance. See the
 [foundation plan](docs/DRIFT_DATA_FOUNDATION_PLAN.md) and [contracts](docs/CONTRACTS.md).
@@ -204,5 +204,5 @@ required; an image definition alone does not establish Docker acceptance.
 
 See the [D12 handoff](docs/D12_FOUNDATION_HANDOFF.md) for the native verifier,
 the [pilot resolution](docs/PILOT_ACCEPTANCE_RESOLUTION.md) for the scope of
-the evidence, and the [closed tracker](https://github.com/ranasid17/drift-pairs-research/issues/1)
+the evidence, and the [closed tracker](https://github.com/ranasid17/openmarketkit/issues/1)
 for the final owner decision. The original audit flags remain available.

@@ -1,6 +1,6 @@
 # Rename runbook · #148–150
 
-The owner coordinates the switch after #171 and the compatibility changes land. Keep the current default until then. Pause publication and reconcile or land open stacks first. No second repository, push override or automatic redirects.
+The repository was renamed in place under #150. Use `ranasid17/openmarketkit` for new checkouts and App operations. The checklist below records the switch and recovery procedure.
 
 | Surface | During transition |
 |---|---|
@@ -10,9 +10,9 @@ The owner coordinates the switch after #171 and the compatibility changes land. 
 | Runtime | Keep drift-data, drift_data, POLYGON_API_KEY, DRIFT_WEB_PORT, database downloads/v1/jobs/jobs.sqlite3, cookies, browser event/storage names and export filenames. Keep drift-web image namespace, drift-web.tar, project drift-web and drift-web_downloads. |
 | Evidence | Keep schema versions, source fingerprints, immutable manifests and original IDs. Never rewrite historical acceptance records to force compatibility. Follow [backup procedure](OMK_BASELINE.md). |
 
-## Owner checklist
+## Cutover and recovery checklist
 
 1. Capture main revision and rules. At baseline main blocks deletion and force pushes, requires signatures, one approval, stale review dismissal, resolved threads, strict offline CI and CodeQL (errors / high security). Confirm each after the switch. Preserve local signed pushes.
-2. Rename the existing repo in Settings. Update the checkout using `git remote set-url origin git@github.com:ranasid17/openmarketkit.git`. Run `export OMK_GITHUB_REPOSITORY=ranasid17/openmarketkit` then `python scripts/github_app.py status`. Both the returned repo ID and full name must match. Do not print private config.
+2. Rename the existing repo in Settings. Update the checkout using `git remote set-url origin git@github.com:ranasid17/openmarketkit.git`. Run `export OMK_GITHUB_REPOSITORY=ranasid17/openmarketkit` then `python scripts/github_app.py status`. The helper checks the numeric repository ID and reports the authenticated full name. Do not print private config.
 3. With that environment, publish the default-path and active-link patch through the existing [app workflow](GITHUB_APP.md). Use the new name as default, retaining both target names and the legacy config alias. Inspect the verified commit, bot authorship and assigned reviewer on a small docs PR linked to #150. Check signed CI, Projects, releases and issue links. Unset the override after the default lands and repeat status in a fresh shell.
 4. On binding failure stop publication. The owner checks the selected installation and identity, restores the prior GitHub name if necessary, restores remotes and default, and rechecks status and rules. Never substitute owner-authored PRs. Record evidence on #150 before resuming.
