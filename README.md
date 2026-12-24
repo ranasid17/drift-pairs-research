@@ -145,7 +145,7 @@ the pinned top-level requirements with `pip install --dry-run --ignore-installed
 --report resolution.json setuptools==80.9.0 wheel==0.45.1 jsonschema==4.25.1 exchange-calendars==4.13.3`,
 reviewing transitive versions, and recording the release wheel SHA-256 values
 from PyPI. CI uses the checked-in lock rather than resolving afresh. Platform
-verification is listed in STATUS; a lock alone does not verify a platform.
+verification is recorded in the [historical status log](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/STATUS.md).
 
 Human owner: @ranasid17. A Codex agent claims one ready ticket and records its
 branch and evidence. Start with the repository issue's acceptance criteria.
