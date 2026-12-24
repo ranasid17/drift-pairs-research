@@ -275,7 +275,14 @@ def review_comment(args, token):
         return
     result = api("POST", f"/repos/{REPOSITORY}/issues/{args.number}/comments", token, {"body": body})
     print(result["html_url"])
-    if not current():
+    try:
+        revision_matches = current()
+    except (AppError, KeyError, TypeError):
+        raise ReviewError(
+            "The comment was posted, but the PR revision could not be verified. "
+            "Check the linked comment and PR revisions before retrying."
+        ) from None
+    if not revision_matches:
         raise ReviewError("The PR changed during publication. The posted review requires a fresh check.")
 
 

@@ -252,6 +252,17 @@ class ReviewCommentTests(unittest.TestCase):
         self.assertIn("comment-url", self.output.getvalue())
         self.assertIn("changed during publication", self.error.getvalue())
 
+    def test_failed_post_publication_lookup_reports_existing_comment(self):
+        status, calls = self.invoke([
+            self.pr, {"html_url": "comment-url"}, app.AppError("PRIVATE_RESPONSE"),
+        ])
+        self.assertEqual(status, 2)
+        self.assertEqual([call[0] for call in calls], ["GET", "POST", "GET"])
+        self.assertEqual(self.output.getvalue().strip(), "comment-url")
+        self.assertIn("The comment was posted", self.error.getvalue())
+        self.assertIn("Check the linked comment and PR revisions before retrying", self.error.getvalue())
+        self.assertNotIn("PRIVATE_RESPONSE", self.error.getvalue())
+
     def test_invalid_review_rejected_before_pr_lookup(self):
         for body in ("  ", "a" * 48001):
             self.assertEqual(self.invoke([], body), (2, []))
