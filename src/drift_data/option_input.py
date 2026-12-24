@@ -58,6 +58,7 @@ class AuditInput:
     contracts: bytes | None = None
     adjustments: bytes | None = None
     job_status: str | None = None
+    findings: bytes | None = None
 
 
 def from_file_rows(data, rows, *, session_rule=None, price_basis=None, imported_at=None,
@@ -70,7 +71,7 @@ def from_file_rows(data, rows, *, session_rule=None, price_basis=None, imported_
                       price_basis, imported_at, hashes)
 
 
-def _drift(plan, tables, *, job, receipts=None, state=None, archive=None, imported_at=None):
+def _drift(plan, tables, *, job, findings=None, receipts=None, state=None, archive=None, imported_at=None):
     terms = {(r["snapshot_id"], r["contract_id"]): r for r in tables["option_contracts"]}
     prices = {(r["session"], r["contract_id"]): r for r in tables["option_daily_bars"]}
     rows = []
@@ -107,16 +108,17 @@ def _drift(plan, tables, *, job, receipts=None, state=None, archive=None, import
                       "America/New_York", "raw", imported_at,
                       (("bundle", digest(archive)),) if archive is not None else (),
                       canonical(plan), canonical(tables["option_contracts"]),
-                      canonical(links), state["status"] if state else "complete")
+                      canonical(links), state["status"] if state else "complete", canonical(findings or []))
 
 
 def from_job(root, job):
     receipts = {}
-    plan, state, _, tables = job_tables(root, job, receipts=receipts)
-    return _drift(plan, tables, job=job, receipts=receipts, state=state)
+    plan, state, report, tables = job_tables(root, job, receipts=receipts)
+    return _drift(plan, tables, job=job, findings=report["findings"], receipts=receipts, state=state)
 
 
 def from_bundle(data, *, imported_at=None):
     manifest, tables = open_bundle(data)
     return _drift(manifest["selection"], tables, job=manifest["audit"]["job"],
-                  archive=data, imported_at=imported_at)
+                  archive=data, imported_at=imported_at,
+                  findings=manifest["audit"].get("findings"))
