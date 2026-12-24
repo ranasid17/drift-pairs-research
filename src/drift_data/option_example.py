@@ -6,6 +6,10 @@ from .schemas import ContractError
 from .storage.store import canonical
 
 
+# Evidence v1 assigns both revisions the same 100-share American contract.
+SYNTHETIC_TERMS = ("TEST/v1", 100, "american", None)
+
+
 def examples():
     for version in ("A", "B", "prices only"):
         prices = [",".join(PRICES)]

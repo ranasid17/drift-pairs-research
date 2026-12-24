@@ -134,6 +134,19 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 #health-fields {display:grid;grid-template-columns: minmax(6rem,32%) 1fr;gap:.5rem}
 #health-fields dt {color:var(--muted)}
 #health-fields dd {margin:0;overflow-wrap:anywhere}
+#compare-panel{border-block:1px solid var(--border);padding:.4rem 0;margin-bottom:1rem}
+#compare-panel .controls{align-items:end}
+#compare-panel label{min-width:0;max-width:100%}
+#compare-panel select{width:100%;max-width:25rem}
+#compare-results{margin-block:1rem}
+#compare-results .line{margin-block:.75rem}
+#compare-results td:nth-child(4),#compare-results td:nth-child(5),#compare-fields td{text-align:right}
+#compare-rows tr:focus-within{background:var(--tint)}
+#compare-detail{width:min(46rem,94vw);background:var(--surface);color:var(--text);border:1px solid var(--border)}
+#compare-detail::backdrop{background:rgb(15 32 50 / .45)}
+#compare-meta dd,#compare-fields td{white-space:normal;overflow-wrap:anywhere}
+#compare-meta dt{font-weight:600}
+@media(max-width:640px){#compare-panel .controls label{width:100%}}
 </style></head><body>
 <a class="skip-link" href="#workspace">Skip to workspace</a>
 <header><div class="shell"><h1>OpenMarketKit</h1><nav aria-label="Workspace"><a href="#new" aria-current="page">New download</a><a href="#import">Import</a><a href="#saved">Saved data</a></nav><label>Theme <select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div></header>
@@ -271,6 +284,32 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 </div>
 </section>
 <section id="page-saved" hidden><h2 id="saved-title" tabindex="-1">Saved data</h2><p>Raw prices can jump at splits. Split-adjusted prices account for splits only.</p>
+<details id="compare-panel">
+<summary>Compare daily options</summary>
+<div class="controls">
+<label>Baseline<select id="compare-base"></select></label>
+<label>Candidate<select id="compare-next"></select></label>
+<button id="compare-check" disabled>Check overlap</button>
+</div>
+<p id="compare-scope" role="status"></p>
+<button id="compare-open" hidden>Inspect differences</button>
+<div id="compare-results" hidden>
+<h3 id="compare-title" tabindex="-1">Contract-day differences</h3>
+<p id="compare-counts"></p>
+<details><summary>Conventions and filters</summary><dl id="compare-meta"></dl></details>
+<div class="line"><label>Show<select id="compare-filter"></select></label>
+<p id="compare-page" role="status"></p></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Daily option differences">
+<table><thead><tr><th>Finding</th><th>Session</th><th>Contract · expiry</th><th>Baseline close ($)</th><th>Candidate close ($)</th><th>Request outcome</th></tr></thead>
+<tbody id="compare-rows"></tbody></table></div>
+<div class="actions"><button class="secondary" id="compare-prev">Previous</button><button class="secondary" id="compare-more">Next</button></div>
+<dialog id="compare-detail" aria-labelledby="compare-name">
+<form method="dialog"><div class="line"><h3 id="compare-name"></h3><button autofocus>Close</button></div></form>
+<p id="compare-reason"></p>
+<div class="scroll"><table><thead><tr><th>Evidence</th><th>Baseline</th><th>Candidate</th></tr></thead><tbody id="compare-fields"></tbody></table></div>
+</dialog>
+</div>
+</details>
 <div id="import-library" hidden><h3>Imported options</h3><div class="scroll"><table aria-label="Imported options"><thead><tr><th>Dataset</th><th>Sessions</th><th>Prices</th><th>Saved</th></tr></thead><tbody id="import-rows"></tbody></table></div></div>
 <p id="import-library-error" role="alert"></p>
 <details id="library-catalog" open><summary>Browse saved datasets</summary>

@@ -59,6 +59,7 @@ class AuditInput:
     adjustments: bytes | None = None
     job_status: str | None = None
     findings: bytes | None = None
+    price_kind: str = "trade"
 
 
 def from_file_rows(data, rows, *, session_rule=None, price_basis=None, imported_at=None,

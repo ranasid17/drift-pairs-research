@@ -278,3 +278,20 @@ The built-in example includes a version 1 JSON record with a synthetic label and
 optional selected map. Keys are the five listing columns joined by commas. Each value
 is observed, no_bar_returned, not_entitled or interrupted. Every selected key must
 match a dated listing, with a price exactly when observed. Prices alone omit the map.
+
+## Compare saved daily options
+
+Open **Saved data → Compare daily options**, select a baseline and candidate, then
+choose **Check overlap**. Inspect shared scope and filter differences before
+opening the results. The synthetic A and B revisions declare the same fictional
+100-share American contracts. They have eight shared contract-days, one added
+bar, one revised close (6.10 to 6.15 USD) and two days still without a price.
+
+Open a finding to see the original OHLC values, volume, listing evidence,
+request outcome and source on each side. Exact comparisons use daily raw trades
+and New York sessions. Only verified standard contracts with compatible terms
+and adjustment evidence qualify. The CSV templates lack deliverable and
+multiplier information, so ordinary CSV comparisons show unresolved terms.
+Use verified Drift ZIPs or saved jobs for comparisons with contract evidence.
+A row outside the overlap says nothing about removal of a price. A missing
+listing reference means the evidence is unknown.

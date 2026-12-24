@@ -464,6 +464,133 @@
   }
   window.addEventListener('hashchange', () => { ++healthRevision; panel.hidden = true; });
 
+  const baseline = $('compare-base'), candidate = $('compare-next');
+  let comparisonRevision = 0;
+  function resetComparison() {
+    comparisonRevision++;
+    $('compare-results').hidden = $('compare-open').hidden = true;
+    $('compare-open').onclick = null;
+    $('compare-rows').replaceChildren();
+    $('compare-scope').textContent = '';
+    $('compare-check').disabled = !baseline.value || !candidate.value || baseline.value === candidate.value;
+  }
+  function comparisonChoices() {
+    const rows = [...document.querySelectorAll('[data-import-id], [data-option-job]')];
+    const choices = rows.map(row => {
+      const id = row.dataset.importId || row.dataset.optionJob;
+      const name = row.cells[0].firstElementChild.textContent;
+      const label = row.dataset.optionJob ? name + ' · ' + id.slice(0,8) : name;
+      return {id, label, dates:row.cells[1].textContent};
+    });
+    const previous = [baseline.value,candidate.value];
+    for (const [index, select] of [baseline,candidate].entries()) {
+      select.replaceChildren(...choices.map(item => Object.assign(new Option(item.label,item.id), {title:item.dates})));
+      const example = choices.find(item => item.label.startsWith(index ? 'SYNTHETIC B ' : 'SYNTHETIC A '));
+      select.value = choices.find(item => item.id === previous[index])?.id ||
+        example?.id || choices[index]?.id || '';
+    }
+    if (previous[0] !== baseline.value || previous[1] !== candidate.value) resetComparison();
+    if (choices.length < 2) $('compare-scope').textContent = 'Save two options datasets or try the offline example.';
+  }
+  const observer = new MutationObserver(comparisonChoices);
+  for (const body of [imports, $('opt-saved')]) observer.observe(body, {childList:true});
+  baseline.onchange = candidate.onchange = resetComparison;
+  window.addEventListener('hashchange', resetComparison);
+
+  function inspectDifference(row) {
+    $('compare-name').textContent = [row.symbol, row.session, row.strike, row.side, 'exp.', row.expiry].join(' ');
+    $('compare-reason').textContent = [row.status, row.reason].filter(Boolean).join(' · ');
+    const fields = $('compare-fields');
+    fields.replaceChildren();
+    function add(title, values) {
+      const tr = fields.insertRow();
+      const heading = document.createElement('th');
+      heading.scope = 'row';
+      heading.textContent = title;
+      tr.append(heading);
+      for (const value of values) tr.insertCell().textContent = value ?? '—';
+    }
+    for (const field of ['open','high','low','close','volume']) {
+      add(field === 'volume' ? 'Volume (contracts)' : field + ' ($)', row.bars.map(bar => bar?.[field]));
+    }
+    add('Listing',row.listing.map(value => value ? 'Present' : 'Unknown'));
+    add('Request',row.coverage);
+    add('Source',row.sources);
+    $('compare-detail').showModal();
+  }
+
+  function showDifferences(report) {
+    const filter = $('compare-filter');
+    $('compare-results').hidden = false;
+    $('compare-title').focus();
+    $('compare-counts').textContent = Object.entries(report.counts).filter(([,n]) => n)
+      .map(([name,n]) => name + ' ' + n).join(' · ');
+    const meta = $('compare-meta');
+    meta.replaceChildren();
+    for (const [name, values] of Object.entries(report.metadata)) {
+      const term = document.createElement('dt'), detail = document.createElement('dd');
+      term.textContent = name.replaceAll('_',' ');
+      detail.textContent = values.map(value => value == null ? 'Unspecified' : typeof value === 'string' ? value : JSON.stringify(value)).join(' → ');
+      meta.append(term,detail);
+    }
+    const changed = (row,key) => !row[key].includes(null) && row[key][0] !== row[key][1];
+    const groups = new Map([
+      ['Differences', r => !['Unchanged','Unpriced'].includes(r.status) || changed(r,'coverage') || changed(r,'listing')],
+      ['All rows', () => true],
+      ['Listing changes', r => changed(r,'listing')],
+      ['Coverage changes', r => changed(r,'coverage')]
+    ]);
+    for (const name of unique(report.rows.map(row => row.status))) groups.set(name,r => r.status === name);
+    filter.replaceChildren(...Array.from(groups.keys(),name => new Option(name,name)));
+    let offset = 0;
+    function draw() {
+      const rows = report.rows.filter(groups.get(filter.value));
+      const body = $('compare-rows');
+      body.replaceChildren();
+      for (const row of rows.slice(offset,offset+50)) {
+        const tr = body.insertRow();
+        tr.insertCell().append(button(row.status, () => inspectDifference(row)));
+        tr.insertCell().textContent = row.session;
+        tr.insertCell().textContent = [row.symbol,row.strike,row.side,'·',row.expiry].join(' ');
+        const blocked = ['Ambiguous','Incompatible','Unresolved'].includes(row.status);
+        for (const bar of row.bars) tr.insertCell().textContent = blocked ? 'Withheld' : bar?.close ?? '—';
+        tr.insertCell().textContent = row.coverage.map(x => x ?? '—').join(' → ');
+      }
+      $('compare-page').textContent = rows.length ? (offset+1)+'–'+Math.min(offset+50,rows.length)+' of '+rows.length : 'No matching differences';
+      $('compare-prev').disabled = offset === 0;
+      $('compare-more').disabled = offset+50 >= rows.length;
+    }
+    filter.onchange = () => { offset = 0; draw(); };
+    $('compare-prev').onclick = () => { offset -= 50; draw(); };
+    $('compare-more').onclick = () => { offset += 50; draw(); };
+    draw();
+  }
+
+  $('compare-check').onclick = async () => {
+    resetComparison();
+    const current = comparisonRevision;
+    const message = $('compare-scope');
+    message.textContent = 'Verifying saved inputs…';
+    try {
+      const report = await api('compare', {baseline:baseline.value,candidate:candidate.value});
+      if (current !== comparisonRevision) return;
+      const filters = report.metadata.filters;
+      const notes = [report.overlap+' shared contract-days · '+report.totals[0]+' baseline · '+report.totals[1]+' candidate'];
+      if (JSON.stringify(filters[0]) !== JSON.stringify(filters[1])) notes.push('Selection filters differ');
+      if (report.rejections.some(Boolean)) notes.push('Rejected rows excluded: '+report.rejections.join(' / '));
+      if (report.counts.Unresolved) notes.push('Unknown contract terms prevent price comparisons');
+      if (report.counts.Incompatible) notes.push('Incompatible evidence excluded');
+      message.textContent = notes.join('. ');
+      $('compare-open').hidden = false;
+      $('compare-open').onclick = () => {
+        $('compare-open').hidden = true;
+        showDifferences(report);
+      };
+    } catch {
+      if (current === comparisonRevision) message.textContent = 'Could not verify both datasets. Reopen each in Data Health and retry.';
+    }
+  };
+
   async function refresh() {
     const current = ++libraryRevision;
     try {
@@ -483,6 +610,7 @@
             (coverage && coverage !== outcome)) continue;
         const row = body.insertRow();
         const link = document.createElement('a');
+        row.dataset.optionJob = item.job;
         link.href = '#saved/options/' + item.job;
         link.textContent = item.symbols.join(', ') + ' · Options';
         row.insertCell().append(link, ' ', healthButton(item.job));
