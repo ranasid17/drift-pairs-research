@@ -76,8 +76,9 @@ permissions for each invocation, sets GH_TOKEN only for that child gh process,
 and revokes the token afterward. It never changes gh's saved login, writes a token
 to disk, or exposes it through command-line arguments. GitHub API redirects are
 blocked and gh debug/tracing and alternate-host socket settings are removed.
-Approved commands cover PR/issue creation, editing and inspection; review,
-approval, merge, arbitrary API, auth and administration commands are excluded.
+Approved commands cover PR and issue creation, editing, inspection and the
+advisory comment described below. Formal review, approval, merge, arbitrary
+API, auth and administration commands are excluded.
 
 If setup/credential verification fails, the command stops with a sanitized error;
 there is no fallback to publishing as the owner. If token revocation fails after
@@ -101,3 +102,28 @@ Official references:
 - https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-using-url-parameters
 - https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app
 - https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app
+
+## Publish an independent recommendation
+
+Use a trusted checkout of the helper. The coordinator records the revision before
+the reviewer begins. Get the three values with
+`python scripts/github_app.py gh pr view NUMBER --json baseRefName,baseRefOid,headRefOid`.
+The reviewer's Markdown goes on standard input. Use the same captured values
+throughout the review. For example, with shell variables set from that snapshot:
+
+```sh
+python scripts/github_app.py review-comment "$number" --head "$head_sha" \
+  --base "$base_branch" --base-sha "$base_sha" --recommendation evidence \
+  --dry-run < "$review_file"
+```
+
+Choose `approve`, `fix` or `evidence` per AGENTS.md. After inspecting the
+preview, repeat without `--dry-run` to post one conversation comment. The
+shared bot identity appears on GitHub. The independent agent supplies the
+judgment. The helper checks the open PR and both revisions before posting,
+then checks again to detect a concurrent change. A changed PR requires a new
+review. If publication is interrupted, inspect the PR before retrying.
+
+The command uses existing app permissions and a fixed comment endpoint. It
+cannot submit a formal review, approve or merge. This workflow runs during
+agent work. GitHub enforces its existing human review and technical rules.

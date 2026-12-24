@@ -189,3 +189,82 @@ class GitHubAppTests(unittest.TestCase):
 
     def test_authenticated_api_redirects_are_blocked(self):
         self.assertIsNone(app.NoRedirect().redirect_request(None, None, 302, "", {}, "https://other.invalid"))
+
+
+class ReviewCommentTests(unittest.TestCase):
+    def setUp(self):
+        self.pr = {"state": "open", "base": {"ref": "main", "sha": "b" * 40},
+                   "head": {"sha": "c" * 40}}
+        self.argv = ["github_app.py", "review-comment", "42", "--base", "main",
+                     "--base-sha", "b" * 40, "--head", "c" * 40, "--recommendation", "fix"]
+        self.output = io.StringIO()
+        self.error = io.StringIO()
+
+    def invoke(self, responses, body="Correct line 10.", dry_run=False):
+        config = {"issuer": "123", "installation_id": 12, "slug": "test-app"}
+        argv = self.argv + (["--dry-run"] if dry_run else [])
+        with (patch.object(app.sys, "argv", argv),
+              patch.object(app.sys, "stdin", io.StringIO(body)),
+              patch.object(app.sys, "stdout", self.output),
+              redirect_stderr(self.error),
+              patch.object(app, "load_config", return_value=config),
+              patch.object(app, "installation", return_value=("JWT", {"slug": "test-app"}, {"id": 12})),
+              patch.object(app, "mint", return_value="SYNTHETIC"),
+              patch.object(app, "api", side_effect=[*responses, {}]) as api):
+            status = app.main()
+        calls = [call.args for call in api.call_args_list]
+        self.assertEqual(calls.pop(), ("DELETE", "/installation/token", "SYNTHETIC"))
+        return status, calls
+
+    def test_posts_only_a_conversation_comment_and_rechecks(self):
+        status, calls = self.invoke([self.pr, {"html_url": "comment-url"}, self.pr])
+        self.assertEqual(status, 0)
+        self.assertEqual(self.output.getvalue().strip(), "comment-url")
+        before, post, after = calls
+        self.assertEqual(before, ("GET", f"/repos/{app.REPOSITORY}/pulls/42", "SYNTHETIC"))
+        self.assertEqual(before, after)
+        self.assertEqual(post[:3], ("POST", f"/repos/{app.REPOSITORY}/issues/42/comments", "SYNTHETIC"))
+        self.assertEqual(set(post[3]), {"body"})
+        for fragment in ("Fix before approval", "Correct line 10.", "c" * 40, "main", "b" * 40):
+            self.assertIn(fragment, post[3]["body"])
+
+    def test_preview_only_reads_pr(self):
+        self.argv[-1] = "evidence"
+        status, calls = self.invoke([self.pr], dry_run=True)
+        self.assertEqual(status, 0)
+        self.assertEqual([call[0] for call in calls], ["GET"])
+        self.assertIn("Needs more evidence", self.output.getvalue())
+
+    def test_closed_changed_or_retargeted_pr_never_posts(self):
+        for change in ({"state": "closed"}, {"head": {"sha": "d" * 40}},
+                       {"base": {"ref": "parent", "sha": "b" * 40}},
+                       {"base": {"ref": "main", "sha": "a" * 40}}):
+            with self.subTest(change=change):
+                status, calls = self.invoke([{**self.pr, **change}])
+                self.assertEqual(status, 2)
+                self.assertEqual([call[0] for call in calls], ["GET"])
+                self.assertIn("Refresh the review", self.error.getvalue())
+
+    def test_concurrent_change_reports_posted_url_and_failure(self):
+        status, calls = self.invoke([self.pr, {"html_url": "comment-url"}, dict(self.pr, state="closed")])
+        self.assertEqual(status, 2)
+        self.assertEqual([call[0] for call in calls], ["GET", "POST", "GET"])
+        self.assertIn("comment-url", self.output.getvalue())
+        self.assertIn("changed during publication", self.error.getvalue())
+
+    def test_failed_post_publication_lookup_reports_existing_comment(self):
+        status, calls = self.invoke([
+            self.pr, {"html_url": "comment-url"}, app.AppError("PRIVATE_RESPONSE"),
+        ])
+        self.assertEqual(status, 2)
+        self.assertEqual([call[0] for call in calls], ["GET", "POST", "GET"])
+        self.assertEqual(self.output.getvalue().strip(), "comment-url")
+        self.assertIn("The comment was posted", self.error.getvalue())
+        self.assertIn("Check the linked comment and PR revisions before retrying", self.error.getvalue())
+        self.assertNotIn("PRIVATE_RESPONSE", self.error.getvalue())
+
+    def test_invalid_review_rejected_before_pr_lookup(self):
+        for body in ("  ", "a" * 48001):
+            self.assertEqual(self.invoke([], body), (2, []))
+        self.argv[self.argv.index("--head") + 1] = "abc"
+        self.assertEqual(self.invoke([]), (2, []))
