@@ -98,6 +98,24 @@ class DailyTests(unittest.TestCase):
         self.assertIsNone(portable.rows[1].bar)
         self.assertEqual(partial.rows[1].request_status, "incomplete")
 
+    def test_partial_preview_stays_ineligible_after_job_finishes(self):
+        from drift_data.option_import import save_examples
+        from drift_data.option_report import comparison_view, recipe
+        first, second = contract(80), contract(90)
+        chain = self.chain(BEFORE, first, second)
+        job = start(self.root, save_plan(self.root, [chain])["plan"])["job"]
+        self.adapter.send.side_effect = [price(first, BEFORE), price(second, BEFORE)]
+        run(self.root, job, limit=1, **self.options)
+        example = save_examples(self.root)
+        paused = comparison_view(self.root, job, example)
+        self.assertEqual(paused["job_states"], ["paused", None])
+        run(self.root, job, **self.options)
+        with self.assertRaisesRegex(ContractError, "check overlap again"):
+            recipe(self.root, paused)
+        refreshed = comparison_view(self.root, job, example)
+        self.assertEqual(refreshed["job_states"], ["complete", None])
+        self.assertIn("bundle", recipe(self.root, refreshed)["inputs"]["baseline"]["files"])
+
     def test_split_pause_resume_reuse_and_refresh(self):
         old, new = contract(90), contract(45)
         chains = [self.chain(BEFORE, old), self.chain(AFTER, new)]

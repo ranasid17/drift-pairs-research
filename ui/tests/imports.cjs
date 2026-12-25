@@ -85,6 +85,31 @@ async function run() {
       await page.keyboard.press('Escape');
       assert(await revised.evaluate(el => document.activeElement === el));
     }
+    await page.click('#compare-export summary');
+    for (const width of [390,1440]) {
+      await page.setViewportSize({width,height:850});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:join(workspace,'exports-'+width+'.png'),fullPage:true});
+    }
+    async function download(kind) {
+      const [file] = await Promise.all([page.waitForEvent('download'),page.click('#export-'+kind)]);
+      const path = join(workspace,file.suggestedFilename());
+      await file.saveAs(path);
+      return readFileSync(path,'utf8');
+    }
+    const recipeText = await download('recipe');
+    assert.doesNotMatch(recipeText,/6\.15|TEST|2025-01|prices:2|Synthetic/);
+    assert.equal(JSON.parse(recipeText).rules.tolerance,'0');
+    assert.equal(JSON.parse(await download('json')).rows.length,8);
+    const html = await download('html');
+    const printable = await browser.newPage();
+    await printable.context().setOffline(true);
+    await printable.setContent(html);
+    assert.equal(await printable.locator('tbody tr').count(),8);
+    assert.match(await printable.textContent('tbody'),/6\.15/);
+    await printable.emulateMedia({media:'print'});
+    assert((await printable.pdf({preferCSSPageSize:true})).length > 1000);
+    await printable.close();
     await page.getByRole('button',{name:/SYNTHETIC B/}).click();
     await page.waitForSelector('#example-summary a');
     assert.match(await page.textContent('#import-counts'), /6 prices/);

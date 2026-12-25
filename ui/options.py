@@ -181,9 +181,18 @@ def handle(app, env, session_id, action):
         data = json.loads(env['wsgi.input'].read(size))
         if not isinstance(data, dict):
             raise ValueError()
-        if action == 'compare':
-            from drift_data.option_compare import saved_comparison
-            return saved_comparison(app.workspace, data['baseline'], data['candidate'], jobs=root)
+        if action in ('compare', 'comparison-export'):
+            from drift_data.option_report import comparison_view, html_report, recipe
+            report = comparison_view(app.workspace, data['baseline'], data['candidate'], jobs=root)
+            if action == 'compare':
+                return report
+            if data['revision'] != report['revision']:
+                raise InputError('STALE', 'Saved data changed. Check overlap again.', '409 Conflict')
+            if data['format'] == 'html':
+                return {'content': html_report(report)}
+            if data['format'] == 'recipe':
+                return {'content': recipe(app.workspace, report, jobs=root)}
+            raise ValueError()
         if action == 'health':
             from drift_data.option_health import saved_health
             key = data['id']

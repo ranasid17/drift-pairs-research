@@ -297,3 +297,23 @@ A blocked or missing adjustment audit on either job or ZIP withholds all
 overlapping prices for the pair. Check Data Health for the original findings.
 A row outside the overlap says nothing about removal of a price. A missing
 listing reference means the evidence is unknown.
+
+## Export a comparison
+
+After inspecting a comparison, open **Export comparison** and review the
+contents. Each download is local. Display filters and pagination do not limit
+the export.
+
+- **Private HTML** opens offline and includes a printable table, input IDs,
+  conventions, price and volume values, request evidence and source references.
+- **Private JSON** contains the complete comparison for local analysis.
+- **Save recipe** records ordered input roles, SHA-256 hashes for files,
+  selections and results, exact matching rules, schema and calendar version.
+  The fingerprints can identify a matching dataset. Only share them if permitted.
+- **Private data** travels separately. For completed jobs save the indicated
+  Parquet ZIPs. For imports keep the original files byte for byte, including
+  any listings. Recreate the synthetic inputs from Import. Finish incomplete
+  jobs before exporting their ZIPs or a recipe.
+
+If the saved comparison changes before export, check overlap again. Share any
+underlying data only when permitted by its license.
