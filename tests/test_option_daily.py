@@ -98,6 +98,20 @@ class DailyTests(unittest.TestCase):
         self.assertIsNone(portable.rows[1].bar)
         self.assertEqual(partial.rows[1].request_status, "incomplete")
 
+        # Replay on a clean library with no job folder or provider credentials.
+        import json
+        from drift_data.option_import import inspect_files, save, save_examples
+        from drift_data.option_report import comparison_view, recipe, replay
+        example = save_examples(self.root)
+        report = comparison_view(self.root, job, example)
+        portable_recipe = recipe(self.root, report)
+        with TemporaryDirectory() as tmp:
+            other = Path(tmp)
+            files = {"bundle": data}
+            key = save(other, files, inspect_files(files)[1])
+            result = replay(other, key, save_examples(other), json.dumps(portable_recipe))
+            self.assertEqual(result["counts"], report["counts"])
+
     def test_partial_preview_stays_ineligible_after_job_finishes(self):
         from drift_data.option_import import save_examples
         from drift_data.option_report import comparison_view, recipe

@@ -1,0 +1,31 @@
+{
+  "format": "openmarketkit-comparison-v1",
+  "inputs": {
+    "baseline": {
+      "files": {
+        "evidence": "0c6edc2c5a7c2c4aa18bb13a7b06691b9d86d6495d832bcfb88c41ab8b969003",
+        "listings": "e6f6c6c74d60e9fe68e071b9f309eaacb89d724fd9e67f871cbb8151f1db4ce8",
+        "prices": "19b74691d1d40b1e534c6d4835ae29c93ce0bc3948284da21fe3e148455fcf54"
+      },
+      "selection_sha256": "0c6edc2c5a7c2c4aa18bb13a7b06691b9d86d6495d832bcfb88c41ab8b969003"
+    },
+    "candidate": {
+      "files": {
+        "evidence": "d1036807b6ac85824f157caba2a06c0fb47adba08f4a47b389904188879ba825",
+        "listings": "e6f6c6c74d60e9fe68e071b9f309eaacb89d724fd9e67f871cbb8151f1db4ce8",
+        "prices": "bbc0885a27d21781de754e82967360e70902ebfc21b0e50094400fe8963fa163"
+      },
+      "selection_sha256": "d1036807b6ac85824f157caba2a06c0fb47adba08f4a47b389904188879ba825"
+    }
+  },
+  "result_sha256": "019908b178d4f0912248b9d6750c6ee018e27d81120167d121fc447b12215077",
+  "rules": {
+    "calendar": "XNYS",
+    "calendar_version": "4.13.3",
+    "comparison": 1,
+    "price": "raw-trade",
+    "schema": 1,
+    "session": "America/New_York",
+    "tolerance": "0"
+  }
+}

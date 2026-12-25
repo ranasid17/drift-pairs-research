@@ -181,6 +181,12 @@ def handle(app, env, session_id, action):
         data = json.loads(env['wsgi.input'].read(size))
         if not isinstance(data, dict):
             raise ValueError()
+        if action == 'comparison-replay':
+            from drift_data.option_report import ReplayError, replay
+            try:
+                return replay(app.workspace, data['baseline'], data['candidate'], data['recipe'], jobs=root)
+            except ReplayError as error:
+                raise InputError('REPLAY_MISMATCH', str(error), '409 Conflict') from None
         if action in ('compare', 'comparison-export'):
             from drift_data.option_report import comparison_view, html_report, recipe
             report = comparison_view(app.workspace, data['baseline'], data['candidate'], jobs=root)

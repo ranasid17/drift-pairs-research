@@ -110,6 +110,22 @@ async function run() {
     await printable.emulateMedia({media:'print'});
     assert((await printable.pdf({preferCSSPageSize:true})).length > 1000);
     await printable.close();
+    await page.click('#replay-panel summary');
+    const uploadRecipe = async text => {
+      await page.setInputFiles('#replay-file', {name:'recipe.json',mimeType:'application/json',buffer:Buffer.from(text)});
+      await page.click('#replay-check');
+    };
+    await uploadRecipe(recipeText);
+    await page.waitForSelector('#compare-open');
+    assert.match(await page.textContent('#compare-scope'),/Replay verified/);
+    await page.click('#compare-open');
+    assert.match(await page.textContent('#compare-counts'), /Revised 1/);
+    const changed = JSON.parse(recipeText);
+    changed.rules.tolerance = '1';
+    await uploadRecipe(JSON.stringify(changed));
+    await page.waitForFunction(()=>document.querySelector('#compare-scope').textContent.includes('calendar differ'));
+    assert(await page.isHidden('#compare-results'));
+    assert(await page.isHidden('#compare-open'));
     await page.getByRole('button',{name:/SYNTHETIC B/}).click();
     await page.waitForSelector('#example-summary a');
     assert.match(await page.textContent('#import-counts'), /6 prices/);

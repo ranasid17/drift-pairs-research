@@ -103,3 +103,39 @@ A dash indicates an absent or withheld value. Listing evidence is present or unk
         parts.append(f"<dt>{escape(field.replace('_', ' '))}</dt><dd>{escape(text)}</dd>")
     parts.append("</dl></main></body></html>")
     return "".join(parts)
+
+
+class ReplayError(ContractError):
+    """Fixed messages suitable for display without echoing file content."""
+
+
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ReplayError("Duplicate recipe fields.")
+    return result
+
+
+def replay(root, baseline, candidate, text, *, jobs=None):
+    """Rebuild from user-selected local IDs only. Recipes never specify paths."""
+    if not isinstance(text, str) or len(text) > 4096:
+        raise ReplayError("Choose a comparison recipe up to 4 KiB.")
+    try:
+        expected = json.loads(text, object_pairs_hook=_unique_fields)
+        if not isinstance(expected, dict) or len(text.encode("utf-8")) > 4096:
+            raise ValueError()
+        canonical(expected)
+    except (ValueError, RecursionError):
+        raise ReplayError("Invalid comparison recipe. Select the original recipe JSON.") from None
+
+    report = comparison_view(root, baseline, candidate, jobs=jobs)
+    actual = recipe(root, report, jobs=jobs)
+    if expected.keys() != actual.keys() or expected["format"] != actual["format"]:
+        raise ReplayError("Unsupported recipe format. Check the original export.")
+    if canonical(expected["rules"]) != canonical(actual["rules"]):
+        raise ReplayError("Rules, schema or calendar differ. Use the original software environment.")
+    if canonical(expected["inputs"]) != canonical(actual["inputs"]):
+        raise ReplayError("Input or selection changed. Check file versions and baseline order.")
+    if expected["result_sha256"] != actual["result_sha256"]:
+        raise ReplayError("The comparison differs from the recorded findings.")
+    return report
