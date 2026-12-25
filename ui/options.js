@@ -607,20 +607,30 @@
       body.replaceChildren();
       for (const row of rows.slice(offset,offset+50)) {
         const tr = body.insertRow();
-        tr.insertCell().append(button(row.status, () => inspectDifference(row)));
+        const finding = button(row.status, () => inspectDifference(row));
+        tr.insertCell().append(finding);
         tr.insertCell().textContent = row.session;
         tr.insertCell().textContent = [row.symbol,row.strike,row.side,'·',row.expiry].join(' ');
+        tr.cells[1].id = 'session-' + tr.sectionRowIndex;
+        tr.cells[2].id = 'contract-' + tr.sectionRowIndex;
+        finding.setAttribute('aria-describedby', tr.cells[1].id + ' ' + tr.cells[2].id);
         const blocked = ['Ambiguous','Incompatible','Unresolved'].includes(row.status);
         for (const bar of row.bars) tr.insertCell().textContent = blocked ? 'Withheld' : bar?.close ?? '—';
         tr.insertCell().textContent = row.coverage.map(x => x ?? '—').join(' → ');
       }
+      body.closest('.scroll').scrollTo({top:0,left:0,behavior:'instant'});
       $('compare-page').textContent = rows.length ? (offset+1)+'–'+Math.min(offset+50,rows.length)+' of '+rows.length : 'No matching differences';
       $('compare-prev').disabled = offset === 0;
       $('compare-more').disabled = offset+50 >= rows.length;
     }
     filter.onchange = () => { offset = 0; draw(); };
-    $('compare-prev').onclick = () => { offset -= 50; draw(); };
-    $('compare-more').onclick = () => { offset += 50; draw(); };
+    function turnPage(step) {
+      offset += step;
+      draw();
+      $('compare-rows').closest('.scroll').focus();
+    }
+    $('compare-prev').onclick = () => turnPage(-50);
+    $('compare-more').onclick = () => turnPage(50);
     draw();
   }
 

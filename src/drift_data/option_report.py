@@ -73,8 +73,12 @@ body{font:1rem/1.5 system-ui;color:#132f45;max-width:80rem;margin:auto;padding:1
 h1,h2,a{color:#134972} table{font-size:.9rem;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:.55rem;text-align:left;vertical-align:top;border-bottom:1px solid #81aecf}
 thead{background:#e4f1fb}section{overflow:auto}caption{text-align:left;padding-block:1rem}
+:focus-visible{outline:3px solid #2480c6;outline-offset:3px}
+@media screen{table{width:100%;min-width:60rem;table-layout:fixed}
+caption{position:sticky;left:0;max-width:calc(100vw - 2rem)}
+tbody tr:hover{background:#f0f5f9}}
 @media print{@page{size:landscape;margin:12mm}body{padding:0}table{font-size:9pt;width:100%;table-layout:fixed}
-section{overflow:visible}tr{break-inside:avoid}a{display:none}}
+section{overflow:visible}th,td{padding:4pt}tr{break-inside:avoid}a{display:none}}
 </style><body><main><h1>Daily options comparison</h1>
 <p>Private · OpenMarketKit · Baseline → candidate</p>"""]
     parts.append(f'<p>{report["overlap"]} shared contract-days · {escape(pair(report["totals"]))} total'
