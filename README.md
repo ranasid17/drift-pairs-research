@@ -2,7 +2,7 @@
 
 Formerly Drift · Local market data for quantitative research · Apache-2.0
 
-[Five-minute walkthrough](CONTRIBUTING.md#try-the-offline-example) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [MVP roadmap](https://github.com/ranasid17/openmarketkit/issues/170)
+[Five-minute walkthrough](CONTRIBUTING.md#try-the-offline-example) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Project history](docs/HISTORY.md) · [MVP roadmap](https://github.com/ranasid17/openmarketkit/issues/170)
 
 Download daily market data from Massive, inspect coverage and charts, and export results from a local browser workspace. Use up to 20 stock or ETF tickers per request, or review options for a single underlying ticker.
 
@@ -145,7 +145,7 @@ the pinned top-level requirements with `pip install --dry-run --ignore-installed
 --report resolution.json setuptools==80.9.0 wheel==0.45.1 jsonschema==4.25.1 exchange-calendars==4.13.3`,
 reviewing transitive versions, and recording the release wheel SHA-256 values
 from PyPI. CI uses the checked-in lock rather than resolving afresh. Platform
-verification is listed in STATUS; a lock alone does not verify a platform.
+verification is recorded in the [historical status log](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/STATUS.md).
 
 Human owner: @ranasid17. A Codex agent claims one ready ticket and records its
 branch and evidence. Start with the repository issue's acceptance criteria.
@@ -154,7 +154,7 @@ Do not start models, signals, portfolios or backtests in this phase.
 
 D2 evidence can be reassessed offline with `drift-data review-probes --config
 configs/data_v1.toml --probe PROBE_ID [--probe FOLLOWUP_ID]`. See
-[the doctor contract](docs/DOCTOR.md) and [D2 acceptance review](docs/D2_ACCEPTANCE_REVIEW.md).
+[the doctor contract](docs/DOCTOR.md) and [D2 acceptance review](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/D2_ACCEPTANCE_REVIEW.md).
 The selected source is a scheduled minute-bar boundary proxy; official auction
 prices and full dataset readiness are not established by sampled diagnostics.
 
@@ -172,7 +172,7 @@ builds a partial Parquet artifact from verified local D4 evidence. Add explicit
 `--minute-acquisition ID` options to use preserved minute samples. It makes no
 provider requests and keeps unavailable regular-session prices explicit.
 See [NORMALIZATION.md](docs/NORMALIZATION.md) for schemas, timestamp conventions,
-reproduction and failure behavior, and [D5 acceptance](docs/D5_ACCEPTANCE_REVIEW.md)
+reproduction and failure behavior, and [D5 acceptance](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/D5_ACCEPTANCE_REVIEW.md)
 for the real XOM/XLE coverage and limitations. At this stage `dataset_ready` stays false.
 
 

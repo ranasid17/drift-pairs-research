@@ -29,4 +29,4 @@
 - **Evidence.** The offline fixture cannot prove a live download. Browser testing covers Apple silicon
   with Chrome. Spoken screen-reader output and a physical-phone retest
   have not been confirmed.
-  Vinay's host and feedback remain unconfirmed. See the [receipt](U12_RECEIPT.md).
+  Vinay's host and feedback remain unconfirmed. See the [receipt](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/U12_RECEIPT.md).

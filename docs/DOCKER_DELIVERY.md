@@ -11,7 +11,7 @@ provider access is a separate explicit operation.
 Docker Engine/Desktop with Compose v2 must already be available. The agent found
 no Docker runtime on the owner's Mac at implementation start and did not install
 one. D12 subsequently exercised local macOS arm64 Docker and full saved-market-data
-parity successfully; see D12_ACCEPTANCE_REVIEW.md for actual image/tool identities.
+parity successfully; see [D12 ACCEPTANCE REVIEW](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/D12_ACCEPTANCE_REVIEW.md) for actual image/tool identities.
 
 Use the existing Conda environment and prepare a private host-owned workspace:
 
