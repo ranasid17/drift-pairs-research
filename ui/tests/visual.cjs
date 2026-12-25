@@ -40,6 +40,7 @@ async function walkthrough(zoom) {
   };
 
   async function capture(name, target = page) {
+    const session = await context.newCDPSession(target);
     for (const width of zoom ? [1440] : [1440,1024,390]) {
       const suffix = zoom ? '200pct' : width;
       await target.setViewportSize({width,height:1000});
@@ -49,19 +50,49 @@ async function walkthrough(zoom) {
       });
       if (view[0] !== width/(zoom ? 2 : 1) || view[1] > view[0]) failures.push([name,width,view]);
       const anchor = {
-        'stock-preview':'#review',download:'#download-summary','stock-chart':'#dataset-chart',
-        'option-preview':'#opt-review','sparse-chain':'#opt-table',import:'#import-result',
-        comparison:'#compare-title',evidence:'#compare-detail',export:'#compare-export',
+        'stock-preview':'#review',download:'#activity [aria-label="Missing session ranges"]','stock-chart':'#dataset-chart',
+        'option-preview':'#opt-review','sparse-chain':'#opt-chart',import:'#import-result',
+        comparison:'#compare-rows tr:first-child button',evidence:'#compare-detail',export:'#compare-export',
         health:'#health-panel',denial:'#health-evidence',rejections:'#import-errors',dense:'#compare-page'
       }[name];
       if (anchor) await target.locator(anchor).evaluate(el=>el.scrollIntoView({block:'center'}));
-      await target.screenshot({path:join(output,name+'-'+suffix+'.png')});
+      if (name === 'sparse-chain') {
+        await target.waitForFunction(()=>{
+          const chart = document.querySelector('#opt-chart');
+          return chart.width === Math.round(chart.clientWidth * devicePixelRatio);
+        });
+      }
+      // Clipped screenshots misplace scrolled content at native browser zoom.
+      // Capture the Chrome viewport directly and check the intended region for ink.
+      const {data} = await session.send('Page.captureScreenshot',{format:'png'});
+      const visible = await target.evaluate(async ({data,anchor})=>{
+        const bytes = Uint8Array.from(atob(data),ch=>ch.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+        const canvas = new OffscreenCanvas(innerWidth,innerHeight);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bitmap,0,0,innerWidth,innerHeight);
+        bitmap.close();
+        const box = document.querySelector(anchor || 'h1').getBoundingClientRect();
+        const left = Math.max(0,box.left), top = Math.max(0,box.top);
+        const width = Math.min(innerWidth,box.right)-left, height = Math.min(innerHeight,box.bottom)-top;
+        if (width < 1 || height < 1) return false;
+        const pixels = ctx.getImageData(left,top,width,height).data;
+        const shades = new Set();
+        for (let i=0;i<pixels.length;i+=4) {
+          shades.add(pixels[i]);
+          if (shades.size > 10) return true;
+        }
+        return false;
+      },{data,anchor});
+      if (!visible) failures.push([name,suffix,'empty capture region']);
+      writeFileSync(join(output,name+'-'+suffix+'.png'),data,'base64');
       const violations = await target.evaluate(() => axe.run({
         runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}
       }).then(result => result.violations.map(v=>[v.id,v.nodes.slice(0,3).map(n=>n.target)])));
       if (violations.length) failures.push([name,suffix,violations]);
       console.log(name,suffix,JSON.stringify(violations));
     }
+    await session.detach();
   }
 
   try {

@@ -49,12 +49,16 @@ Chrome 159 on Apple Silicon was tested with synthetic data at 1440, 1024
 and 390 px and at 200% browser zoom (1440 px window, 720 CSS px).
 The walkthrough checks page width, keyboard interactions and axe rules, saves
 15 views per size with reduced motion and prints the offline report.
+It captures the browser viewport directly and checks for nonblank pixels
+in the target region. Inspect each image as well, especially after zooming.
 
 - **Acquire.** The connection, stock preview and chart, option request and
   sparse chain fit without page-level horizontal scrolling. The earlier
   options estimate extended past the phone viewport. Long labels and time
   estimates now wrap. A missing bar has a text explanation and a keyboard
-  user can scroll through the selected contract's history.
+  user can scroll through the selected contract's history. At 390 px
+  the Sessions heading stays intact and the chart redraws its date and
+  price labels at 15 CSS px when the display width changes.
 - **Inspect.** Compare the example versions and tab from the filter through
   the table to Revised. Both 6.10 and 6.15 fit in the phone dialog. Escape
   restores focus to the finding. Check the rejected CSV row and the denied
