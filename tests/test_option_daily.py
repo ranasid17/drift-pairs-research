@@ -185,6 +185,23 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(report["capabilities"]["adjustments"], "blocked")
         self.assertEqual(report["option_adjustments"], [])
 
+        from drift_data.option_compare import saved_comparison
+        from drift_data.option_import import inspect_files, save
+        self.adapter.send.side_effect = [price(contract(98.99), BEFORE), price(contract(49.5), AFTER)]
+        run(self.root, job, **self.options)
+        files = {"bundle": export_bundle(self.root, job)}
+        dataset, info = inspect_files(files)
+        self.assertEqual(dataset.adjustment_status, "blocked")
+        self.assertEqual(dataset.findings, from_job(self.root, job).findings)
+        key = save(self.root, files, info)
+        self.assertEqual(saved_health(self.root, key)["findings"], report["findings"])
+        for left, right in [(job, key), (key, job), (key, key)]:
+            comparison = saved_comparison(self.root, left, right)
+            self.assertEqual(comparison["counts"]["Unresolved"], 2)
+            for row in comparison["rows"]:
+                self.assertEqual(row["bars"], [None, None])
+                self.assertIn("Adjustment audit", row["reason"])
+
     def test_interruption_replays_only_unfinished_requests(self):
         first, second = contract(80), contract(90)
         chain = self.chain(BEFORE, first, second)

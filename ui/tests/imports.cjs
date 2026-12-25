@@ -66,6 +66,25 @@ async function run() {
     await once(server,'exit');
     await launch();
     await page.click('a[href="#saved"]');
+    await page.click('#compare-panel summary');
+    await page.click('#compare-check');
+    await page.waitForSelector('#compare-open');
+    assert.match(await page.textContent('#compare-scope'), /8 shared/);
+    await page.click('#compare-open');
+    assert.match(await page.textContent('#compare-counts'), /Revised 1/);
+    assert.match(await page.textContent('#compare-counts'), /Added 1/);
+    for (const width of [1440,390]) {
+      await page.setViewportSize({width,height:850});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await page.screenshot({path:join(workspace,'compare-'+width+'.png'),fullPage:true});
+      const revised = page.getByRole('button',{name:'Revised',exact:true});
+      await revised.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#compare-detail[open]');
+      assert.match(await page.textContent('#compare-fields'), /6.106.15/);
+      await page.keyboard.press('Escape');
+      assert(await revised.evaluate(el => document.activeElement === el));
+    }
     await page.getByRole('button',{name:/SYNTHETIC B/}).click();
     await page.waitForSelector('#example-summary a');
     assert.match(await page.textContent('#import-counts'), /6 prices/);

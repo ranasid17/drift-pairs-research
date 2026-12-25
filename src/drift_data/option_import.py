@@ -36,7 +36,7 @@ def safe_bundle(data):
                                 input=data, capture_output=True, timeout=15, check=True)
         from .option_input import _drift
         manifest, tables = json.loads(result.stdout)
-        return _drift(manifest["selection"], tables, job=manifest["audit"]["job"], archive=data)
+        return _drift(manifest["selection"], tables, audit=manifest["audit"], archive=data)
     except (subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError):
         raise ContractError("Invalid Drift ZIP or verification time exceeded.") from None
 

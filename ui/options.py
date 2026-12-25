@@ -181,6 +181,9 @@ def handle(app, env, session_id, action):
         data = json.loads(env['wsgi.input'].read(size))
         if not isinstance(data, dict):
             raise ValueError()
+        if action == 'compare':
+            from drift_data.option_compare import saved_comparison
+            return saved_comparison(app.workspace, data['baseline'], data['candidate'], jobs=root)
         if action == 'health':
             from drift_data.option_health import saved_health
             key = data['id']
