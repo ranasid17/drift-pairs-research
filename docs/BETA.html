@@ -52,12 +52,13 @@ output{display:block;font-weight:600;margin:.75rem 0}
 <p>Begin after native acceptance on both platforms. Use the same verified candidate throughout. Keep this worksheet out of sight of participants.</p>
 <aside><strong>Private, temporary notes</strong>
 <p>This page sends nothing and stores no results. Clear entries before leaving. Keep a private, anonymous tally between sessions and re-enter it here. Print only the group summary after all five.</p>
-<p>Never collect names, keys, screenshots, recordings, datasets, logs or file paths. Stop screen sharing before anyone tries their own data.</p></aside>
+<p>Before launch, use a clean, isolated test machine or Docker engine. Drift and OpenMarketKit share the drift-web_downloads volume. Saved data can reveal existing tickers and dates. Never ask someone to delete their library. Reschedule if a clean environment is unavailable.</p>
+<p>Keep screen sharing off. Take verbal answers only. Never collect names, keys, screenshots, recordings, datasets, logs or file paths.</p></aside>
 <details>
 <summary>Before the session · Consent and task</summary>
 <p>Recruit five independent volunteers. Aim for two options researchers, two Python users with files and one less technical user. Give each the verified download link and the same task.</p>
 <h2>Ask first</h2>
-<p>“May I watch you try the offline example and record anonymous timings, outcomes and obstacles? Participation is voluntary. You can skip the private file task, stop or withdraw. I’ll share only group results. I won’t record the session or ask for your files.”</p>
+<p>“May I listen as you try the offline example and record anonymous timings, outcomes and obstacles? Participation is voluntary. You can skip the private file task, stop or withdraw. I’ll share only group results. I won’t record the session or ask for your files.”</p>
 <h2>Read aloud</h2>
 <p>“Install the candidate. Using the built-in example without a key, explain the missing prices, what changed between versions and what the prices alone can tell you. Close and reopen the workspace offline and check your findings. Tell me when you have your first finding.”</p>
 <p>Time setup until the workspace opens. Start the example clock then. Do not coach. Afterward, ask what they misunderstood, what they would check manually and whether this replaced any steps. Offer a private import of a file they are allowed to use. Accept a verbal outcome only.</p>
@@ -65,7 +66,7 @@ output{display:block;font-weight:600;margin:.75rem 0}
 <details>
 <summary>Scoring key · Maintainer only</summary>
 <p>Version A has five prices from eight selected contract-days. One successful request returned no bar, one was denied and one was interrupted. B adds the 100 put on January 3 and revises the January 2 call at 95 from $6.10 to $6.15. Prices alone cannot establish expected coverage.</p>
-<p>Count an unaided completion only for a correct explanation and offline reopen without help in under 300 seconds. Record setup separately. For an incomplete session enter seconds spent before stopping. A private import counts when successfully opened. A useful outcome requires a real discrepancy found or a manual check replaced.</p>
+<p>Count an unaided completion only for a correct explanation and offline reopen without help in under 300 seconds. Record setup separately. For an incomplete session enter seconds spent before stopping. The three-of-five goal counts successful imports only. Track blocked attempts separately. Declining or skipping a file is not an attempt. A useful outcome requires a real discrepancy found or a manual check replaced.</p>
 <p>Ask separately whether a single follow-up in 30 days is welcome. If yes, arrange it privately with the participant and keep contact details outside these notes. Ask about repeat use. Record missing replies separately. Aim for three repeat users. Remove contact details when follow-up ends.</p>
 <p>Use only anonymized categories in the tracker. File reproducible problems with fictional examples. Escalate any data loss, exposure or misleading comparison immediately and pause testing. Delete private tallies after the follow-up.</p>
 </details>
@@ -83,9 +84,10 @@ output{display:block;font-weight:600;margin:.75rem 0}
 <thead><tr><th scope="col">Measure</th><th scope="col">Count</th><th scope="col">Goal</th></tr></thead>
 <tbody>
 <tr><th scope="row">Unaided under 5 min</th><td id="unaided">0</td><td>4 / 5</td></tr>
-<tr><th scope="row">Private imports</th><td id="files">0</td><td>3 / 5</td></tr>
+<tr><th scope="row">Successful imports</th><td id="files">0</td><td>3 / 5</td></tr>
 <tr><th scope="row">Useful findings</th><td id="useful">0</td><td>2 / 5</td></tr>
 </tbody></table>
+<p id="attempts"></p>
 <p id="timings"></p>
 <p id="obstacles"></p>
 <p id="follow"></p>
@@ -116,7 +118,7 @@ output{display:block;font-weight:600;margin:.75rem 0}
 const byId = id => document.getElementById(id);
 const sessions = [];
 function calculate() {
-  let count=0, unaided=0, files=0, useful=0;
+  let count=0, unaided=0, files=0, failedImports=0, useful=0;
   const obstacles = new Map(), followups = new Map();
   const times = {setup:[], first:[], steps:[]};
   function median(values) {
@@ -163,6 +165,7 @@ function calculate() {
     }
     if (outcome.value==='Unaided' && Number(elapsed.value)<300) unaided++;
     if (file.value==='Imported') files++;
+    if (file.value==='Blocked') failedImports++;
     if (!blocked && finding.value!=='Neither') useful++;
     increment(obstacles,blocker.value);
     increment(followups,followup.value);
@@ -171,6 +174,8 @@ function calculate() {
   byId('unaided').textContent=unaided;
   byId('files').textContent=files;
   byId('useful').textContent=useful;
+  byId('attempts').textContent=count ?
+    'Private imports · '+(files+failedImports)+' attempted · '+failedImports+' blocked' : '';
   byId('obstacles').textContent=count ? 'Main obstacle · '+summary(obstacles) : '';
   byId('follow').textContent=count ? 'Follow-up · '+summary(followups) : '';
   byId('progress').textContent=count+' of 5 sessions recorded · '+(count<5 ? 'In progress' :

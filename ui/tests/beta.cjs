@@ -58,6 +58,11 @@ async function test() {
     assert(await page.locator('#results').isVisible());
     await page.emulateMedia({media:'screen'});
     await session(1).click();
+    await field('file').selectOption('Blocked');
+    assert.equal(await page.innerText('#files'),'2');
+    assert.match(await page.innerText('#attempts'),/3 attempted · 1 blocked/);
+    assert.match(await progress(),/Review missed goals/);
+    await field('file').selectOption('Imported');
     await field('first').fill('360');
     assert.match(await progress(),/4 of 5/);
     await field('first').fill('90');
