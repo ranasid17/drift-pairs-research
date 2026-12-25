@@ -375,8 +375,10 @@
     filters.replaceChildren();
     let page = 0;
     function render() {
-      const matches = report.rows.filter(row => [...filters.querySelectorAll('select')].every(
-        select => !select.value || row[select.name] === select.value));
+      const active = [...filters.querySelectorAll('select')].filter(select => select.value)
+        .map(select => [select.name,select.value]);
+      const matches = active.length ? report.rows.filter(row =>
+        active.every(([field,value]) => row[field] === value)) : report.rows;
       const start = page * 50;
       $('health-matches').textContent = matches.length ? (start+1) + '–' + Math.min(start+50,matches.length) +
         ' of ' + matches.length + ' matching contract-days' : 'No matching contract-days';
