@@ -39,7 +39,7 @@ If startup stalls, check that Docker Desktop is running, the ZIP is fully extrac
 
 ## Original U12 developer checks
 
-The following source-based checks accompany the [original acceptance receipt](U12_RECEIPT.md). Use separate workspaces for these tests.
+The following source-based checks accompany the [original acceptance receipt](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/U12_RECEIPT.md). Use separate workspaces for these tests.
 
 ## Live download · about three minutes
 
@@ -99,4 +99,4 @@ docker compose -p drift-u12-fixture -f compose.web.yaml -f compose.web.fixture.y
 
 If the second page finishes before shutdown, start another attempt.
 Only the live run counts toward provider acceptance. Record the
-[decision](U12_RECEIPT.md#sid-review) without attaching keys or private files.
+[decision](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/U12_RECEIPT.md#sid-review) without attaching keys or private files.

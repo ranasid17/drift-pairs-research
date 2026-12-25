@@ -15,7 +15,7 @@ security/synthetic checks and full saved-market-data container parity pass.
 blockers remain unresolved. The reviewed plan permits an engineering handoff with
 blocked empirical capabilities; merging this packet does not accept the dataset.
 A successful replay proves reproduction, not data readiness. Actual Docker
-identities and local receipts are recorded in D12_ACCEPTANCE_REVIEW.md.
+identities and local receipts are recorded in [D12 ACCEPTANCE REVIEW](https://github.com/ranasid17/openmarketkit/blob/060a99dce2455607cb09374a4274617a3b60ce22/docs/D12_ACCEPTANCE_REVIEW.md).
 
 The native evidence schema is `version=1` from `scripts/foundation_verify.py`.
 It includes selected dataset/audit/bundle IDs, active source/environment, all ten
