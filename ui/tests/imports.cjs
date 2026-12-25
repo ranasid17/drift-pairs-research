@@ -56,6 +56,20 @@ async function run() {
       await page.screenshot({path:join(workspace,'preview-'+width+'.png'),fullPage:true});
     }
     await page.click('#import-save');
+    await page.waitForSelector('#import-rows button');
+    await page.click('#compare-panel summary');
+    await page.click('#replay-panel summary');
+    assert.equal(await page.locator('#compare-base option').count(),1);
+    assert(await page.isDisabled('#compare-check'));
+    const single = await page.evaluate(async () => {
+      const id = document.getElementById('compare-base').value;
+      const pair = {baseline:id,candidate:id};
+      const {revision} = await window.optionsApi('compare',pair);
+      return (await window.optionsApi('comparison-export',{...pair,revision,format:'recipe'})).content;
+    });
+    await uploadRecipe(JSON.stringify(single));
+    await page.waitForSelector('#compare-open');
+    assert.match(await page.textContent('#compare-scope'),/Replay verified/);
     await page.click('#import-rows button');
     await page.waitForSelector('#import-errors li');
     assert.match(await page.textContent('#import-heading'),/Saved/);
@@ -110,6 +124,22 @@ async function run() {
     await printable.emulateMedia({media:'print'});
     assert((await printable.pdf({preferCSSPageSize:true})).length > 1000);
     await printable.close();
+    await page.click('#replay-panel summary');
+    async function uploadRecipe(text) {
+      await page.setInputFiles('#replay-file', {name:'recipe.json',mimeType:'application/json',buffer:Buffer.from(text)});
+      await page.click('#replay-check');
+    }
+    await uploadRecipe(recipeText);
+    await page.waitForSelector('#compare-open');
+    assert.match(await page.textContent('#compare-scope'),/Replay verified/);
+    await page.click('#compare-open');
+    assert.match(await page.textContent('#compare-counts'), /Revised 1/);
+    const changed = JSON.parse(recipeText);
+    changed.rules.tolerance = '1';
+    await uploadRecipe(JSON.stringify(changed));
+    await page.waitForFunction(()=>document.querySelector('#compare-scope').textContent.includes('calendar differ'));
+    assert(await page.isHidden('#compare-results'));
+    assert(await page.isHidden('#compare-open'));
     await page.getByRole('button',{name:/SYNTHETIC B/}).click();
     await page.waitForSelector('#example-summary a');
     assert.match(await page.textContent('#import-counts'), /6 prices/);

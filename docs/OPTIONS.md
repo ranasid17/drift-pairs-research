@@ -317,3 +317,24 @@ the export.
 
 If the saved comparison changes before export, check overlap again. Share any
 underlying data only when permitted by its license.
+
+## Replay a recipe offline
+
+1. In a clean workspace, import each original input, including any companion
+   listings. For a downloaded job use its original Parquet ZIP. For the
+   example, choose **Import → Try synthetic example** on the second machine.
+2. Open **Saved data → Compare daily options**. Select the same baseline and
+   candidate in the original order. If a job and its own ZIP became one saved
+   dataset, select it for both roles. Open **Replay a recipe**, choose the JSON
+   recipe and select **Verify and replay**.
+3. Open **Inspect differences** after verification. A/B should show one added
+   bar, one revision and two unpriced days. Verification covers the complete
+   comparison, independent of which rows are visible.
+
+The recipe pins file bytes, selection, comparison and schema versions, calendar
+package, conventions and exact tolerance. Local import times, workspace IDs
+and display precision are excluded from result matching. A changed input,
+including a refreshed download, needs a new comparison and recipe. Keep both
+revisions for investigation. For version mismatches use the original release
+and its locked dependencies. Verification establishes agreement with the
+provided recipe. Obtain the recipe from a trusted source.

@@ -291,6 +291,10 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <label>Candidate<select id="compare-next"></select></label>
 <button id="compare-check" disabled>Check overlap</button>
 </div>
+<details id="replay-panel"><summary>Replay a recipe</summary>
+<p>Choose the original baseline and candidate above. Import the same files first, or reopen the built-in example.</p>
+<div class="controls"><label>Recipe JSON<input type="file" id="replay-file" accept=".json,application/json"></label>
+<button class="secondary" id="replay-check" disabled>Verify and replay</button></div></details>
 <p id="compare-scope" role="status"></p>
 <button id="compare-open" hidden>Inspect differences</button>
 <div id="compare-results" hidden>
