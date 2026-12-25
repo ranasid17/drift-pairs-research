@@ -296,6 +296,14 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <div id="compare-results" hidden>
 <h3 id="compare-title" tabindex="-1">Contract-day differences</h3>
 <p id="compare-counts"></p>
+<details id="compare-export"><summary>Export comparison</summary>
+<p id="compare-preview"></p>
+<div class="actions"><button class="secondary" id="export-html">Private HTML</button>
+<button class="secondary" id="export-json">Private JSON</button></div>
+<p>Portable recipe · Comparison rules, file roles and fingerprints of inputs, selection and results. Requires the original inputs for replay.</p>
+<button id="export-recipe">Save recipe</button>
+<p id="compare-private"></p><div class="actions" id="compare-zips"></div>
+<p role="status" id="export-status"></p></details>
 <details><summary>Conventions and filters</summary><dl id="compare-meta"></dl></details>
 <div class="line"><label>Show<select id="compare-filter"></select></label>
 <p id="compare-page" role="status"></p></div>

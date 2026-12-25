@@ -519,7 +519,56 @@
     $('compare-detail').showModal();
   }
 
+  function exportChoices(report) {
+    const revision = comparisonRevision;
+    const status = $('export-status');
+    status.textContent = '';
+    $('compare-preview').textContent = 'Private reports · All ' + report.rows.length +
+      ' rows, including contract details, available prices, request outcomes and source references. The display filter applies only on screen.';
+    const zips = $('compare-zips');
+    zips.replaceChildren();
+    report.datasets.forEach((id,index) => {
+      if (!/^[a-f0-9]{32}$/.test(id)) return;
+      const link = document.createElement('a');
+      link.href = '/api/v1/options/' + id + '/parquet';
+      link.textContent = (index ? 'Candidate' : 'Baseline') + ' ZIP';
+      link.className = 'button-link secondary';
+      zips.append(link);
+    });
+    $('compare-private').textContent = zips.children.length ?
+      'Private data · Completed jobs export as Parquet ZIPs with observations and audit evidence. Keep the original files for imported inputs.' :
+      'Private data · Keep your original CSVs or ZIPs separately. Recreate built-in examples from Import.';
+    for (const format of ['json','html','recipe']) {
+      const control = $('export-'+format);
+      control.disabled = false;
+      control.onclick = async () => {
+        control.disabled = true;
+        status.textContent = 'Preparing download…';
+        try {
+          const content = format === 'json' ? report : (await api('comparison-export', {
+            baseline:report.datasets[0], candidate:report.datasets[1], revision:report.revision, format
+          })).content;
+          if (revision !== comparisonRevision) return;
+          const html = format === 'html';
+          const blob = new Blob([html ? content : JSON.stringify(content,null,2)], {
+            type:html ? 'text/html;charset=utf-8' : 'application/json'
+          });
+          const link = document.createElement('a');
+          link.download = format === 'recipe' ? 'openmarketkit-recipe.json' : 'private-comparison.'+format;
+          link.href = URL.createObjectURL(blob);
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+          status.textContent = 'Download requested · ' + link.download;
+        } catch (error) {
+          if (revision === comparisonRevision) status.textContent = error.code === 'STALE' ?
+            error.message : 'Verify the original files and finish any incomplete jobs before exporting.';
+        } finally { control.disabled = false; }
+      };
+    }
+  }
+
   function showDifferences(report) {
+    exportChoices(report);
     const filter = $('compare-filter');
     $('compare-results').hidden = false;
     $('compare-title').focus();
