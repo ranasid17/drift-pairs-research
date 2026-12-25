@@ -34,6 +34,7 @@ def main(*, both=False):
     destination = output / f'OpenMarketKit-{args.version}'
     if destination.exists():
         parser.error(f'Choose a fresh output directory. {destination} already exists.')
+    from verify_desktop import verify_pair
     with tempfile.TemporaryDirectory(dir=output) as temp:
         snapshot = Path(temp) / 'source.tar'
         subprocess.run(['git', 'archive', '--format=tar', '-o', str(snapshot), revision],
@@ -45,6 +46,7 @@ def main(*, both=False):
         staging.mkdir()
         package(root, args.version, staging, 'macos', 'macOS-arm64', 'arm64', revision)
         package(root, args.version, staging, 'windows', 'Windows-x64', 'amd64', revision)
+        verify_pair(staging, args.version, revision)
         staging.rename(destination)
     print(destination, revision)
 
