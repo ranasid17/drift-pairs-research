@@ -39,6 +39,10 @@ def _input(root, key, jobs):
 
 
 def recipe(root, report, *, jobs=None):
+    # Pin eligibility to the snapshot, even if a paused download finishes later.
+    for key, state in zip(report["datasets"], report["job_states"], strict=True):
+        if len(key) == 32 and state != "complete":
+            raise ContractError("Finish the job and check overlap again before saving a recipe.")
     baseline, candidate = report["datasets"]
     return {
         "format": "openmarketkit-comparison-v1",

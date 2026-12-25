@@ -143,5 +143,7 @@ def compare(a, b):
 def saved_comparison(root, baseline, candidate, *, jobs=None):
     pair = [load_saved(root, key, jobs=jobs) for key in (baseline, candidate)]
     result = compare(*(item.data for item in pair))
+    result["job_states"] = [item.data.job_status if item.data.source == "job" else None
+                            for item in pair]
     result["rejections"] = [len(item.info.get("rejected", [])) for item in pair]
     return result
