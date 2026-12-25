@@ -265,14 +265,54 @@ within one file exclude every copy. Rejections point to the starting line, count
 the header as line 1. Additional columns with simple identifier names are reported
 and ignored. A broken header, malformed quoting or invalid encoding stops preview.
 
-Both files together can contain up to 4 MiB and 25,000 data records. Each record
+Both files together can contain up to 12 MiB and 100,000 data records. Each record
 including line endings can contain up to 16,384 decoded characters. Each header
 can have up to 64 columns. The parser checks cancellation and a five-second
-deadline between lines. A local Python 3.15 run previewed 25,000 synthetic prices
-(1,563,964 bytes, one session, distinct strikes) in 0.32 seconds. This single
-measurement excludes upload, storage and browser rendering. Callers must bound
-input before reading bytes. In the browser, confirmation expires after ten minutes. Drift v1 ZIPs are limited
-to 64 MiB, five Parquet members and the manifest. The verifier runs for up to 15 seconds.
+deadline between lines. The first limit reached applies. Callers must bound
+input before reading bytes. In the browser, confirmation expires after ten minutes.
+Drift v1 ZIPs are limited to 64 MiB, five Parquet members and the manifest.
+The verifier runs for up to 15 seconds.
+
+### Local CSV benchmark
+
+On a 16 GiB MacBook Pro (MacBookPro18,3, M1 Pro, macOS 15.7.3, Python
+3.15.2), all three runs at each size finished within the 60 second and
+2 GB additional memory targets. Times start at preview and include confirmation,
+SQLite storage, verified reopening, Data Health and JSON response decoding.
+
+| Prices | CSV bytes | Median seconds | Range in seconds | Largest peak RSS increase | Largest process peak |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 610,070 | 0.55 | 0.55–0.56 | 52.3 MB | 175.8 MB |
+| 100,000 | 6,100,070 | 5.95 | 5.94–6.10 | 507.0 MB | 631.9 MB |
+
+Each run uses one fresh Python process and an empty temporary library. The
+increase is the change in the process RSS high-water mark from before fixture
+generation through the last response, in decimal MB. The timer excludes fixture
+generation, browser rendering, network transfer and human review. The fixture
+has five sessions, 100 strikes, calls and puts per symbol, and no listings file.
+Expected coverage therefore stays unknown. Performance can vary with row width,
+invalid inputs and hardware. Prices and listings share both CSV limits. Online
+discovery and download request budgets are separate.
+
+Run from the repository root with the locked dependencies and UI dependencies
+installed, on macOS or Linux. Repeat each invocation in a new process.
+
+```sh
+PYTHONPATH=.:src python scripts/benchmark_option_import.py 10000
+PYTHONPATH=.:src python scripts/benchmark_option_import.py 100000
+```
+
+For the Chrome walkthrough with playwright-core installed, use a new temporary
+directory for the synthetic file. The test checks rejection at 100,001 rows,
+then saves 100,000 rows and filters and pages through Data Health.
+
+```sh
+sample_dir=$(mktemp -d)
+PYTHONPATH=.:src python -c 'from scripts.benchmark_option_import import fixture; import sys; sys.stdout.buffer.write(fixture(100000))' > "$sample_dir/prices.csv"
+LARGE_IMPORT="$sample_dir/prices.csv" node ui/tests/imports.cjs
+```
+
+### Synthetic selection evidence
 
 The built-in example includes a version 1 JSON record with a synthetic label and an
 optional selected map. Keys are the five listing columns joined by commas. Each value

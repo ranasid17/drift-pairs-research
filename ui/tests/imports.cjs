@@ -33,10 +33,34 @@ async function run() {
   }
   try {
     await launch();
-    const oversized = {name:'large.csv',mimeType:'text/csv',buffer:Buffer.alloc(4*1024*1024+1)};
+    const oversized = {name:'large.csv',mimeType:'text/csv',buffer:Buffer.alloc(12*1024*1024+1)};
     await page.setInputFiles('#import-prices',oversized);
     await page.click('#import-preview');
     assert.match(await page.textContent('#import-status'),/file sizes/);
+    if (process.env.LARGE_IMPORT) {
+      page.setDefaultTimeout(60000);
+      const csv = readFileSync(process.env.LARGE_IMPORT);
+      const chooseLarge = buffer => page.setInputFiles('#import-prices',{name:'large.csv',mimeType:'text/csv',buffer});
+      await chooseLarge(Buffer.concat([csv,Buffer.from('extra\n')]));
+      await page.click('#import-preview');
+      await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('size limits'));
+      await chooseLarge(csv);
+      await page.click('#import-preview');
+      await page.waitForSelector('#import-save:enabled');
+      assert.match(await page.textContent('#import-counts'),/100000 prices .*0 rejected/);
+      await page.click('#import-save');
+      await page.getByRole('button',{name:/Health for/}).click();
+      await page.waitForSelector('#health-body button');
+      assert.match(await page.textContent('#health-matches'), /of 100000 matching/);
+      await page.selectOption('#health-filters [name=session]','2025-01-02');
+      assert.match(await page.textContent('#health-matches'), /of 20000 matching/);
+      await page.click('#health-next');
+      assert.match(await page.textContent('#health-matches'), /51–100 /);
+      assert.deepEqual(errors,[]);
+      assert(!existsSync(spy));
+      console.log('Large import, limit rejection and Data Health passed');
+      return;
+    }
     await page.setInputFiles('#import-prices',{name:'bad.zip',mimeType:'application/zip',buffer:Buffer.from('broken')});
     await page.click('#import-preview');
     await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('file format'));

@@ -34,6 +34,6 @@ class ServiceImports(unittest.TestCase):
             self.assertEqual(upload(data)['id'], info['id'])
             self.assertEqual(upload(data)['id'], info['id'])
             env['PATH_INFO'] = '/api/v1/imports/preview'
-            self.assertIn('error', upload(b'x' * (4*1024*1024+1)))
+            self.assertIn('error', upload(b'x' * (12*1024*1024+1)))
             env['HTTP_X_IMPORT_KIND'] = 'bundle'
             self.assertIn('error', upload(b'invalid'))
