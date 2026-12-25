@@ -56,7 +56,7 @@ class ComparisonTests(unittest.TestCase):
         term = dict(snapshot_id="one", contract_id="id", ticker="O:TEST250117C00095000",
                     underlying="TEST", expiration="2025-01-17", exercise_style="american",
                     shares_per_contract="100", additional_underlyings=None, correction=None)
-        base = replace(self.a, source="job", rows=(row,), contracts=canonical([term]),
+        base = replace(self.a, source="job", adjustment_status="not_applicable", rows=(row,), contracts=canonical([term]),
                        selection=canonical({"filters": {"right": "call"}}))
         other = replace(base, selection=canonical({"filters": {"right": "both"}}))
         result = compare(base, other)

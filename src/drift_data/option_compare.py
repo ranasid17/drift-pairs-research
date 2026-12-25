@@ -65,11 +65,13 @@ def _values(row):
     return {field: str(getattr(row.bar, field)) for field in FIELDS}
 
 
-def _difference(left, right, left_terms, right_terms, compatible):
+def _difference(left, right, left_terms, right_terms, compatible, blocked):
     if len(left) > 1 or len(right) > 1:
         return "Ambiguous", "Multiple records for the same contract-day"
     if not left or not right:
         return "Outside overlap", "Only in " + ("baseline" if left else "candidate")
+    if blocked:
+        return "Unresolved", "Adjustment audit blocked or missing. Check Data Health."
     if not compatible:
         return "Incompatible", "Session, price convention, schema or adjustment differs"
     if left_terms is None or right_terms is None:
@@ -91,7 +93,7 @@ def compare(a, b):
     terms_a, terms_b = _contracts(a), _contracts(b)
     filters = [json.loads(d.selection or b"{}").get("filters") for d in (a, b)]
     metadata = {field: [getattr(a, field), getattr(b, field)]
-                for field in ("session_rule", "price_basis", "schema_version", "price_kind")}
+                for field in ("session_rule", "price_basis", "schema_version", "price_kind", "adjustment_status")}
     metadata["filters"] = filters
     # The archive records snapshot-specific references alongside the economic terms.
     def adjustment_terms(dataset):
@@ -101,6 +103,10 @@ def compare(a, b):
                       for link in json.loads(dataset.adjustments or b"[]"))
 
     metadata["adjustments"] = [adjustment_terms(a), adjustment_terms(b)]
+    # A split collision can leave both link lists empty despite a blocked audit.
+    blocked = any(d.source in ("job", "bundle") and
+                  (d.adjustment_status not in ("ready", "not_applicable") or json.loads(d.findings or b"[]"))
+                  for d in (a, b))
     compatible = (a.session_rule == b.session_rule == "America/New_York"
                   and a.price_basis == b.price_basis == "raw"
                   and a.price_kind == b.price_kind == "trade"
@@ -113,7 +119,7 @@ def compare(a, b):
         before = x[0] if len(x) == 1 else None
         after = y[0] if len(y) == 1 else None
         status, reason = _difference(x, y, _terms(a, terms_a, before) if before else None,
-                                     _terms(b, terms_b, after) if after else None, compatible)
+                                     _terms(b, terms_b, after) if after else None, compatible, blocked)
         counts[status] += 1
         listing = [bool(r.listing_ref) if r else None for r in (before, after)]
         coverage = [outcome(r) if r else None for r in (before, after)]

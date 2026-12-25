@@ -60,6 +60,7 @@ class AuditInput:
     job_status: str | None = None
     findings: bytes | None = None
     price_kind: str = "trade"
+    adjustment_status: str | None = None
 
 
 def from_file_rows(data, rows, *, session_rule=None, price_basis=None, imported_at=None,
@@ -72,7 +73,7 @@ def from_file_rows(data, rows, *, session_rule=None, price_basis=None, imported_
                       price_basis, imported_at, hashes)
 
 
-def _drift(plan, tables, *, job, findings=None, receipts=None, state=None, archive=None, imported_at=None):
+def _drift(plan, tables, *, audit, receipts=None, state=None, archive=None, imported_at=None):
     terms = {(r["snapshot_id"], r["contract_id"]): r for r in tables["option_contracts"]}
     prices = {(r["session"], r["contract_id"]): r for r in tables["option_daily_bars"]}
     rows = []
@@ -105,21 +106,21 @@ def _drift(plan, tables, *, job, findings=None, receipts=None, state=None, archi
         for field in ("strike_divisor", "contract_factor", "premium_multiplier"):
             link[field] = format(Decimal(row[field]), ".12f")
         links.append(link)
-    return AuditInput("bundle" if archive is not None else "job", job, 1, tuple(rows),
+    return AuditInput("bundle" if archive is not None else "job", audit["job"], 1, tuple(rows),
                       "America/New_York", "raw", imported_at,
                       (("bundle", digest(archive)),) if archive is not None else (),
                       canonical(plan), canonical(tables["option_contracts"]),
-                      canonical(links), state["status"] if state else "complete", canonical(findings or []))
+                      canonical(links), state["status"] if state else "complete", canonical(audit.get("findings") or []),
+                      adjustment_status=audit.get("capabilities", {}).get("adjustments"))
 
 
 def from_job(root, job):
     receipts = {}
     plan, state, report, tables = job_tables(root, job, receipts=receipts)
-    return _drift(plan, tables, job=job, findings=report["findings"], receipts=receipts, state=state)
+    return _drift(plan, tables, audit=report, receipts=receipts, state=state)
 
 
 def from_bundle(data, *, imported_at=None):
     manifest, tables = open_bundle(data)
-    return _drift(manifest["selection"], tables, job=manifest["audit"]["job"],
-                  archive=data, imported_at=imported_at,
-                  findings=manifest["audit"].get("findings"))
+    return _drift(manifest["selection"], tables, audit=manifest["audit"],
+                  archive=data, imported_at=imported_at)

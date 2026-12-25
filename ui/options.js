@@ -578,7 +578,7 @@
       const notes = [report.overlap+' shared contract-days · '+report.totals[0]+' baseline · '+report.totals[1]+' candidate'];
       if (JSON.stringify(filters[0]) !== JSON.stringify(filters[1])) notes.push('Selection filters differ');
       if (report.rejections.some(Boolean)) notes.push('Rejected rows excluded: '+report.rejections.join(' / '));
-      if (report.counts.Unresolved) notes.push('Unknown contract terms prevent price comparisons');
+      if (report.counts.Unresolved) notes.push('Unresolved contract terms or adjustments prevent price comparisons');
       if (report.counts.Incompatible) notes.push('Incompatible evidence excluded');
       message.textContent = notes.join('. ');
       $('compare-open').hidden = false;

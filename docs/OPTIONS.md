@@ -293,5 +293,7 @@ and New York sessions. Only verified standard contracts with compatible terms
 and adjustment evidence qualify. The CSV templates lack deliverable and
 multiplier information, so ordinary CSV comparisons show unresolved terms.
 Use verified Drift ZIPs or saved jobs for comparisons with contract evidence.
+A blocked or missing adjustment audit on either job or ZIP withholds all
+overlapping prices for the pair. Check Data Health for the original findings.
 A row outside the overlap says nothing about removal of a price. A missing
 listing reference means the evidence is unknown.
