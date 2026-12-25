@@ -29,6 +29,14 @@ candidate {"bundle": "b23a27cba6df479f8cf6ad621d6fdf8d71c62071a706dc76ee46342d90
 
 ## First investigation and usability protocol
 
+After [native acceptance](DESKTOP_RELEASE.md), open the [maintainer worksheet](BETA.html)
+locally in a browser. Read the consent prompt first. Keep the scoring key
+private. Recruit through the maintainer and report group results on
+[#168](https://github.com/ranasid17/openmarketkit/issues/168) with candidate
+revision, host mix, unresolved blockers and follow-up counts. Recheck the
+worksheet using `node ui/tests/beta.cjs` with the [browser tools](UI_LIMITATIONS.md).
+Synthetic test entries never count as volunteer sessions.
+
 Use fictional TEST, sessions 2025-01-02 and 2025-01-03, expiry 2025-01-17, strikes 95 and 100, both sides. Use UTF-8 CSV with underlying (text), session and expiration (ISO dates), right (call or put), strike and open/high/low/close (decimal), volume (nonnegative integer). Declare standard 100-share contracts, USD unadjusted daily trades and New York sessions. Supply dated listings and outcomes separately.
 
 Version A has four prices on day one and only the 95 call on day two. Day two's 95 put returns empty, 100 call is denied and 100 put is interrupted. Six successful requests, five bars. Version B adds the interrupted price and revises the day-one 95 call close from 6.10 to 6.15. Expect one addition, one revision and two unpriced. Without listings and outcomes report five rows and unknown expected coverage. Never infer no trading from the file alone.
