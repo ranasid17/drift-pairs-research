@@ -5,9 +5,25 @@ import tempfile
 import unittest
 
 from ui.app import Application
+from ui.imports import upload as read_upload
 
 
 class ServiceImports(unittest.TestCase):
+    def test_csv_upload_checks_combined_size_before_reading(self):
+        limit = 12 * 1024 * 1024
+        listings = Path('docs/examples/option-listings.csv').read_bytes()
+        prices = Path('docs/examples/option-prices.csv').read_bytes().ljust(limit-len(listings), b'\n')
+        stream = BytesIO(prices + listings)
+        env = {'CONTENT_TYPE': 'application/octet-stream', 'HTTP_X_IMPORT_KIND': 'csv',
+               'HTTP_X_PRICE_BYTES': str(len(prices)), 'CONTENT_LENGTH': str(limit),
+               'wsgi.input': stream}
+        self.assertEqual(read_upload(env), {'prices': prices, 'listings': listings})
+        stream.seek(0)
+        env['CONTENT_LENGTH'] = str(limit+1)
+        with self.assertRaises(ValueError):
+            read_upload(env)
+        self.assertEqual(stream.tell(), 0)
+
     def test_stale_confirmation_and_bad_uploads(self):
         with tempfile.TemporaryDirectory() as tmp:
             app = Application(Path(tmp), 8765)
@@ -34,6 +50,5 @@ class ServiceImports(unittest.TestCase):
             self.assertEqual(upload(data)['id'], info['id'])
             self.assertEqual(upload(data)['id'], info['id'])
             env['PATH_INFO'] = '/api/v1/imports/preview'
-            self.assertIn('error', upload(b'x' * (12*1024*1024+1)))
             env['HTTP_X_IMPORT_KIND'] = 'bundle'
             self.assertIn('error', upload(b'invalid'))
