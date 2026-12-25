@@ -13,8 +13,8 @@ from .schemas import ContractError, FORMATS
 
 KEY = ("underlying", "session", "expiration", "right", "strike")
 PRICES = (*KEY, "open", "high", "low", "close", "volume")
-MAX_BYTES = 4 * 1024 * 1024
-MAX_ROWS = 25_000
+MAX_BYTES = 12 * 1024 * 1024
+MAX_ROWS = 100_000
 MAX_SECONDS = 5
 MAX_RECORD = 16_384
 

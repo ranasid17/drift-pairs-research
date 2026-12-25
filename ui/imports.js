@@ -77,7 +77,7 @@
     event.preventDefault();
     reset();
     const file = prices.files[0], extra = listings.files[0], zip = /\.zip$/i.test(file.name);
-    if (!file.size || (extra && (!extra.size || zip)) || file.size + (extra?.size || 0) > (zip ? 64 : 4) * 1048576) {
+    if (!file.size || (extra && (!extra.size || zip)) || file.size + (extra?.size || 0) > (zip ? 64 : 12) * 1048576) {
       status.textContent = 'Check file sizes. Choose a ZIP alone or CSV files together.';
       return;
     }
