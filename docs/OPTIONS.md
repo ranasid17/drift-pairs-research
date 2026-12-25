@@ -324,7 +324,8 @@ underlying data only when permitted by its license.
    listings. For a downloaded job use its original Parquet ZIP. For the
    example, choose **Import → Try synthetic example** on the second machine.
 2. Open **Saved data → Compare daily options**. Select the same baseline and
-   candidate in the original order. Open **Replay a recipe**, choose the JSON
+   candidate in the original order. If a job and its own ZIP became one saved
+   dataset, select it for both roles. Open **Replay a recipe**, choose the JSON
    recipe and select **Verify and replay**.
 3. Open **Inspect differences** after verification. A/B should show one added
    bar, one revision and two unpriced days. Verification covers the complete

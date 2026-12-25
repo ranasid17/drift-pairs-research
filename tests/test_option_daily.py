@@ -109,6 +109,11 @@ class DailyTests(unittest.TestCase):
             other = Path(tmp)
             files = {"bundle": data}
             key = save(other, files, inspect_files(files)[1])
+            # The original job and its own imported ZIP become one input after transfer.
+            imported_key = save(self.root, files, inspect_files(files)[1])
+            same = comparison_view(self.root, job, imported_key)
+            identical = replay(other, key, key, json.dumps(recipe(self.root, same)))
+            self.assertEqual(identical["counts"], same["counts"])
             result = replay(other, key, save_examples(other), json.dumps(portable_recipe))
             self.assertEqual(result["counts"], report["counts"])
 

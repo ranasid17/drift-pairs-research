@@ -473,7 +473,7 @@
     $('compare-rows').replaceChildren();
     $('compare-scope').textContent = '';
     $('compare-check').disabled = !baseline.value || !candidate.value || baseline.value === candidate.value;
-    $('replay-check').disabled = $('compare-check').disabled || !$('replay-file').files.length;
+    $('replay-check').disabled = !baseline.value || !candidate.value || !$('replay-file').files.length;
   }
   function comparisonChoices() {
     const rows = [...document.querySelectorAll('[data-import-id], [data-option-job]')];
@@ -488,10 +488,12 @@
       select.replaceChildren(...choices.map(item => Object.assign(new Option(item.label,item.id), {title:item.dates})));
       const example = choices.find(item => item.label.startsWith(index ? 'SYNTHETIC B ' : 'SYNTHETIC A '));
       select.value = choices.find(item => item.id === previous[index])?.id ||
-        example?.id || choices[index]?.id || '';
+        example?.id || choices[index]?.id || choices[0]?.id || '';
     }
     if (previous[0] !== baseline.value || previous[1] !== candidate.value) resetComparison();
-    if (choices.length < 2) $('compare-scope').textContent = 'Save two options datasets or try the offline example.';
+    if (!choices.length) $('compare-scope').textContent = 'Save options datasets or try the offline example.';
+    if (choices.length === 1) $('compare-scope').textContent =
+      'Replay a recipe that uses this dataset twice, or save a second dataset to compare.';
   }
   const observer = new MutationObserver(comparisonChoices);
   for (const body of [imports, $('opt-saved')]) observer.observe(body, {childList:true});
