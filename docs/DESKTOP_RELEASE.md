@@ -36,8 +36,13 @@ Preserve an untouched stopped backup for each upgrade and rollback.
 2. Start Docker Desktop in Linux mode. Double-click Start OpenMarketKit
    (.command on Mac, .bat on Windows). Verify the page opens on 127.0.0.1
    port 8765 and a clean Saved data view is empty. Without connecting,
-   run the [example](../CONTRIBUTING.md#try-the-offline-example), check
-   Data Health, compare A and B and export HTML, JSON and the recipe.
+   choose **Import → Try synthetic example** in the running desktop app.
+   In **Saved data**, check Health for synthetic A. Expect five prices from
+   eight selected contract-days. In **Compare daily options**, select A as
+   baseline and B as candidate. Check overlap and inspect differences.
+   Confirm one addition and one revised close ($6.10 to $6.15). Export
+   HTML, JSON and the recipe. Keep the packaged service running for this
+   test and skip the separate source fixture walkthrough.
 3. Stop via the matching launcher. Restart disconnected. Check saved IDs,
    replay the recipe, and compare export hashes across restarts. Check
    a prices-only CSV reports unknown coverage. Verify old stock Parquet
@@ -45,8 +50,11 @@ Preserve an untouched stopped backup for each upgrade and rollback.
 4. On another isolated engine populate a beta.4 library with synthetic
    records and an interrupted job. Stop it. Use Docker Desktop volume
    export to back up the entire volume including journals. Restore into
-   a fresh test engine under the same volume name, start the candidate
-   and check IDs, row counts, exports and checkpoint state. Test cancellation,
+   a fresh test engine under the same volume name. Preserve the container
+   owner (UID and GID 10001), file permissions and private directory modes
+   (0700). Restoring group-readable folders can prevent startup. If this
+   happens, redo the restore on an empty copy with private permissions.
+   Start the candidate and check IDs, counts and checkpoint state. Test cancellation,
    disconnect and explicit resume using a fixture service on a separate copy.
    Record which actions ran against the production image and which used
    fixtures. Never enter a real key for an offline test.
