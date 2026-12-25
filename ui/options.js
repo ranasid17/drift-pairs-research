@@ -609,20 +609,30 @@
       body.replaceChildren();
       for (const row of rows.slice(offset,offset+50)) {
         const tr = body.insertRow();
-        tr.insertCell().append(button(row.status, () => inspectDifference(row)));
+        const finding = button(row.status, () => inspectDifference(row));
+        tr.insertCell().append(finding);
         tr.insertCell().textContent = row.session;
         tr.insertCell().textContent = [row.symbol,row.strike,row.side,'·',row.expiry].join(' ');
+        tr.cells[1].id = 'session-' + tr.sectionRowIndex;
+        tr.cells[2].id = 'contract-' + tr.sectionRowIndex;
+        finding.setAttribute('aria-describedby', tr.cells[1].id + ' ' + tr.cells[2].id);
         const blocked = ['Ambiguous','Incompatible','Unresolved'].includes(row.status);
         for (const bar of row.bars) tr.insertCell().textContent = blocked ? 'Withheld' : bar?.close ?? '—';
         tr.insertCell().textContent = row.coverage.map(x => x ?? '—').join(' → ');
       }
+      body.closest('.scroll').scrollTo({top:0,left:0,behavior:'instant'});
       $('compare-page').textContent = rows.length ? (offset+1)+'–'+Math.min(offset+50,rows.length)+' of '+rows.length : 'No matching differences';
       $('compare-prev').disabled = offset === 0;
       $('compare-more').disabled = offset+50 >= rows.length;
     }
     filter.onchange = () => { offset = 0; draw(); };
-    $('compare-prev').onclick = () => { offset -= 50; draw(); };
-    $('compare-more').onclick = () => { offset += 50; draw(); };
+    function turnPage(step) {
+      offset += step;
+      draw();
+      $('compare-rows').closest('.scroll').focus();
+    }
+    $('compare-prev').onclick = () => turnPage(-50);
+    $('compare-more').onclick = () => turnPage(50);
     draw();
   }
 
@@ -713,27 +723,38 @@
   $('library-controls').addEventListener('submit', refresh);
   $('library-clear').addEventListener('click', refresh);
 
-  function chart(rows) {
-    const canvas = $('opt-chart');
+  const canvas = $('opt-chart');
+  let chartRows = [];
+  function drawChart() {
+    const width = canvas.clientWidth;
+    if (!width) return;
+    const rows = chartRows;
     const values = rows.filter(r => r.close != null).map(r => Number(r.close));
-    canvas.hidden = !values.length;
     if (!values.length) return;
     const min = Math.min(...values), max = Math.max(...values);
     const ctx = canvas.getContext('2d');
     const style = getComputedStyle(canvas);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Match the backing bitmap to the displayed size so text stays legible at narrow widths.
+    canvas.width = Math.round(width * devicePixelRatio);
+    canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
+    ctx.scale(devicePixelRatio, devicePixelRatio);
     ctx.fillStyle = style.color;
     ctx.font = '15px system-ui';
     ctx.fillText(price(max), 8, 26);
     if (min !== max) ctx.fillText(price(min), 8, 158);
-    ctx.fillText(rows[0].session, 95, 188);
-    if (rows.length > 1) ctx.fillText(rows.at(-1).session, 775, 188);
+    const inset = Math.min(width / 2, Math.max(ctx.measureText(price(max)).width,
+      ctx.measureText(price(min)).width) + 20);
+    ctx.fillText(rows[0].session, 8, 188);
+    if (rows.length > 1) {
+      ctx.textAlign = 'right';
+      ctx.fillText(rows.at(-1).session, width - 8, 188);
+    }
     ctx.strokeStyle = ctx.fillStyle = style.getPropertyValue('--accent').trim();
     ctx.lineWidth = 3;
     let last;
     rows.forEach((r, i) => {
       if (r.close == null) { last = null; return; }
-      const x = rows.length === 1 ? 440 : 100 + 755 * i / (rows.length - 1);
+      const x = rows.length === 1 ? width / 2 : inset + (width - inset - 12) * i / (rows.length - 1);
       const y = min === max ? 90 : 155 - 130 * (Number(r.close) - min) / (max - min);
       ctx.beginPath();
       if (last) { ctx.moveTo(...last); ctx.lineTo(x, y); ctx.stroke(); }
@@ -743,6 +764,9 @@
       last = [x, y];
     });
   }
+
+  new ResizeObserver(drawChart).observe(canvas);
+  new MutationObserver(drawChart).observe(document.documentElement, {attributeFilter:['data-theme']});
 
   function detail(selected) {
     const rows = history.filter(r => r.contract_id === selected.contract_id);
@@ -758,7 +782,9 @@
     }
     $('opt-contract-no-bar').hidden = !rows.some(row => row.status === 'no_bar_returned');
     $('opt-detail').hidden = false;
-    chart(rows);
+    chartRows = rows;
+    canvas.hidden = !rows.some(row => row.close != null);
+    drawChart();
     $('opt-contract').focus();
   }
 

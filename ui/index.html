@@ -88,7 +88,8 @@ summary{cursor:pointer;padding:.55rem 0;color:var(--accent);font-weight:600}
 .coverage-key::before{content:"";width:.9rem;height:.75rem;border:1px solid var(--coverage-border)}
 .coverage-table{margin:.65rem 0;font-size:.875rem}
 .coverage-table :is(th,td){white-space:normal;vertical-align:top}
-.coverage-table thead th{background:var(--raised)}
+.coverage-table thead th{background:var(--raised);overflow-wrap:normal}
+@media(max-width:480px){.coverage-table :is(th,td){padding-inline:.25rem}}
 .coverage-note{display:block;margin-top:.25rem;color:var(--muted)}
 .coverage-dates{max-height:16rem}
 .coverage-dates .coverage-table{margin:0}
@@ -117,13 +118,17 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 .option-step fieldset{border:0;margin:0;padding:0;min-width:0}
 #option-fields label{flex-basis:21%;min-width:145px}
 #option-fields select,#opt-explorer select{width:100%;min-width:0}
+#opt-review{min-width:0}
+:is(#opt-progress,#opt-counts,#opt-review>table){table-layout:fixed}
+:is(#opt-progress,#opt-counts,#opt-review>table) :is(th,td){white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+:is(#opt-progress,#opt-counts,#opt-review>table) th{width:min(42%,10rem);color:var(--muted)}
 #opt-selection{max-height:14rem;overflow:auto}
 #opt-table,#opt-library,#stock-heading,#opt-chart{margin-top:1rem}
 #opt-table :is(td,th){text-align:center}
 #opt-table :is(td,th):nth-child(3){background:var(--tint);font-weight:650}
 #opt-table button{min-height:36px;padding:.25rem .6rem}
 #opt-detail{overflow-wrap:anywhere}
-#opt-chart{width:100%;max-width:880px;background:var(--raised);border-radius:6px}
+#opt-chart{width:100%;max-width:880px;height:200px;background:var(--raised);border-radius:6px}
 @media(max-width:640px){#option-fields label{flex-basis:100%}}
 #health-panel {border-top:2px solid var(--focus);margin-top:1rem;padding-block:1.25rem}
 #health-panel td {white-space:nowrap}
@@ -141,7 +146,22 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 #compare-results{margin-block:1rem}
 #compare-results .line{margin-block:.75rem}
 #compare-results td:nth-child(4),#compare-results td:nth-child(5),#compare-fields td{text-align:right}
-#compare-rows tr:focus-within{background:var(--tint)}
+#compare-results th:is(:nth-child(4),:nth-child(5)),#compare-detail thead th:not(:first-child),
+#import-library :is(th,td):nth-child(3),#opt-library :is(th,td):is(:nth-child(3),:nth-child(4)){text-align:right}
+#compare-hint{display:none}
+@media(max-width:960px){#compare-hint{display:block;font-size:.875rem}}
+#compare-results>.scroll{max-height:max(14rem,65vh)}
+#compare-results>.scroll thead th{position:sticky;top:0;z-index:1}
+#compare-rows button{scroll-margin-block:3.5rem .5rem}
+:is(#compare-rows,#health-body,#import-rows,#opt-strikes) tr:focus-within{background:var(--tint)}
+#compare-results>.actions{margin-top:.75rem}
+#compare-detail table{table-layout:fixed}
+#compare-detail th{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:640px){
+  #compare-detail :is(td,th){padding:.45rem .25rem}
+  #import-rows td:first-child{white-space:normal}
+  #import-rows button{display:block;white-space:normal;max-width:13rem;margin-block:.35rem}
+}
 #compare-detail{width:min(46rem,94vw);background:var(--surface);color:var(--text);border:1px solid var(--border)}
 #compare-detail::backdrop{background:rgb(15 32 50 / .45)}
 #compare-meta dd,#compare-fields td{white-space:normal;overflow-wrap:anywhere}
@@ -231,7 +251,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 </div></form>
 <p id="opt-error" class="problem" role="alert"></p>
 <div id="opt-review" class="coverage-panel" hidden><h3>Options preview</h3><table aria-label="Options request details"><tbody id="opt-estimate"></tbody></table>
-<details><summary>Selected contracts</summary><div class="scroll" id="opt-selection"></div></details>
+<details><summary>Selected contracts</summary><div class="scroll" tabindex="0" role="region" aria-label="Selected contracts" id="opt-selection"></div></details>
 <button id="opt-download">Download and save options</button></div>
 <p id="opt-download-status" role="status" hidden></p>
 <div class="actions"><button id="opt-pause" class="secondary" hidden>Pause</button>
@@ -311,18 +331,19 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <details><summary>Conventions and filters</summary><dl id="compare-meta"></dl></details>
 <div class="line"><label>Show<select id="compare-filter"></select></label>
 <p id="compare-page" role="status"></p></div>
-<div class="scroll" tabindex="0" role="region" aria-label="Daily option differences">
+<p class="muted" id="compare-hint">Scroll across for both prices or open a finding to compare them.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Daily option differences" aria-describedby="compare-hint">
 <table><thead><tr><th>Finding</th><th>Session</th><th>Contract · expiry</th><th>Baseline close ($)</th><th>Candidate close ($)</th><th>Request outcome</th></tr></thead>
 <tbody id="compare-rows"></tbody></table></div>
 <div class="actions"><button class="secondary" id="compare-prev">Previous</button><button class="secondary" id="compare-more">Next</button></div>
 <dialog id="compare-detail" aria-labelledby="compare-name">
 <form method="dialog"><div class="line"><h3 id="compare-name"></h3><button autofocus>Close</button></div></form>
 <p id="compare-reason"></p>
-<div class="scroll"><table><thead><tr><th>Evidence</th><th>Baseline</th><th>Candidate</th></tr></thead><tbody id="compare-fields"></tbody></table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Comparison evidence"><table><thead><tr><th>Evidence</th><th>Baseline</th><th>Candidate</th></tr></thead><tbody id="compare-fields"></tbody></table></div>
 </dialog>
 </div>
 </details>
-<div id="import-library" hidden><h3>Imported options</h3><div class="scroll"><table aria-label="Imported options"><thead><tr><th>Dataset</th><th>Sessions</th><th>Prices</th><th>Saved</th></tr></thead><tbody id="import-rows"></tbody></table></div></div>
+<div id="import-library" hidden><h3>Imported options</h3><div class="scroll" tabindex="0" role="region" aria-label="Imported options"><table aria-label="Imported options"><thead><tr><th>Dataset</th><th>Sessions</th><th>Prices</th><th>Saved</th></tr></thead><tbody id="import-rows"></tbody></table></div></div>
 <p id="import-library-error" role="alert"></p>
 <details id="library-catalog" open><summary>Browse saved datasets</summary>
 <form id="library-controls" role="search" aria-label="Saved data">
@@ -332,7 +353,7 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <button id="library-search" type="submit" class="secondary">Search</button>
 <button id="library-clear" type="button" class="secondary">Clear</button>
 </form>
-<div id="opt-library" hidden><h3>Options · Daily</h3><div class="scroll">
+<div id="opt-library" hidden><h3>Options · Daily</h3><div class="scroll" tabindex="0" role="region" aria-label="Saved options">
 <table aria-label="Saved options"><thead><tr><th>Underlying</th><th>Sessions</th><th>Contracts</th><th>Bars / planned</th><th>Status</th><th>Last updated</th><th>Progress</th></tr></thead><tbody id="opt-saved"></tbody></table></div></div>
 <h3 id="stock-heading" hidden>Stocks &amp; ETFs · Daily</h3>
 <p id="library-order">Grouped by ticker · Newest acquisitions first</p>
@@ -352,11 +373,11 @@ nav a{padding:.45rem .6rem;font-size:.9rem}
 <p id="opt-no-bar-note" class="muted" hidden>A contract can be listed even when no trades qualify for a daily price bar on the selected date.</p>
 <p id="opt-adjustments" class="muted"></p>
 <div class="controls"><label>Session<select id="opt-session"></select></label><label>Expiration<select id="opt-term"></select></label></div>
-<div class="scroll"><table id="opt-table" aria-label="Option chain"><thead><tr><th>Call close</th><th>Call volume</th><th>Strike</th><th>Put close</th><th>Put volume</th></tr></thead><tbody id="opt-strikes"></tbody></table></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Option chain"><table id="opt-table" aria-label="Option chain"><thead><tr><th>Call close</th><th>Call volume</th><th>Strike</th><th>Put close</th><th>Put volume</th></tr></thead><tbody id="opt-strikes"></tbody></table></div>
 <p class="muted">Choose a call or put to inspect its history. A dash means no value is available.</p>
 <div id="opt-detail" class="coverage-panel" hidden><h3 id="opt-contract" tabindex="-1"></h3><p id="opt-terms"></p><p id="opt-contract-no-bar" class="muted" hidden>A contract can be listed even when no trades qualify for a daily price bar on the selected date.</p>
 <canvas id="opt-chart" width="880" height="200" role="img" aria-label="Daily closes in dollars. Exact values follow in the table."></canvas>
-<div class="scroll"><table aria-label="Contract history"><thead><tr><th>Session</th><th>Close</th><th>Volume</th><th>Coverage</th></tr></thead><tbody id="opt-history"></tbody></table></div></div></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Contract history"><table aria-label="Contract history"><thead><tr><th>Session</th><th>Close</th><th>Volume</th><th>Coverage</th></tr></thead><tbody id="opt-history"></tbody></table></div></div></div>
 <p id="dataset-status" role="status"></p>
 <div id="dataset-view" hidden><div class="line"><h3 id="dataset-title" tabindex="-1"></h3><div class="actions"><a id="dataset-export" class="button-link secondary">Export Parquet</a><a id="dataset-csv" class="button-link secondary">Export CSV</a>
 <button id="dataset-update">Update dataset</button>
