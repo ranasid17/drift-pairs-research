@@ -32,7 +32,7 @@ def serve(root, control):
             raise OSError('Workspace service stopped')
         finally:
             app.close()
-            jobs.stop.set()
+            jobs.request_stop()
             # Release any writer waiting on a slow browser, then drain active
             # requests before JobWorker releases exclusive library ownership.
             for channel in list(server.active_channels.values()):
