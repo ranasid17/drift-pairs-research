@@ -5,6 +5,7 @@ import AppKit
 protocol WorkspaceActions: AnyObject {
     func openWorkspace()
     func showDataFolder()
+    func retry()
     func quit()
 }
 
@@ -14,12 +15,15 @@ final class WorkspaceMenu: NSObject {
         case starting = "Starting workspace…"
         case ready = "Running on this Mac"
         case stopping = "Stopping workspace…"
+        case waiting = "Waiting for the service to finish…"
+        case failed = "Workspace unavailable"
     }
 
     let menu = NSMenu(title: Brand.name)
     private let status = NSMenuItem()
     private let openItem = NSMenuItem(title: "Open Workspace", action: #selector(open), keyEquivalent: "o")
     private let folderItem = NSMenuItem(title: "Show Data Folder", action: #selector(show), keyEquivalent: "")
+    private let retryItem = NSMenuItem(title: "Retry Startup", action: #selector(retry), keyEquivalent: "")
     private let quitItem = NSMenuItem(title: "Quit \(Brand.name)…", action: #selector(quit), keyEquivalent: "q")
     private weak var actions: WorkspaceActions?
     private var item: NSStatusItem?
@@ -32,10 +36,10 @@ final class WorkspaceMenu: NSObject {
         title.title = Brand.name + (version.map { "  ·  \($0)" } ?? "")
         title.isEnabled = false
         status.isEnabled = false
-        for command in [openItem, folderItem, quitItem] {
+        for command in [openItem, folderItem, retryItem, quitItem] {
             command.target = self
         }
-        menu.items = [title, status, .separator(), openItem, folderItem, .separator(), quitItem]
+        menu.items = [title, status, .separator(), openItem, folderItem, retryItem, .separator(), quitItem]
         update(.starting)
     }
 
@@ -60,7 +64,9 @@ final class WorkspaceMenu: NSObject {
         status.title = state.rawValue
         openItem.isEnabled = state == .ready
         folderItem.isEnabled = state == .ready
-        quitItem.isEnabled = state != .stopping
+        retryItem.isHidden = state != .failed
+        retryItem.isEnabled = state == .failed
+        quitItem.isEnabled = state != .stopping && state != .waiting
         refreshDescription()
     }
 
@@ -71,5 +77,6 @@ final class WorkspaceMenu: NSObject {
 
     @objc private func open() { if openItem.isEnabled { actions?.openWorkspace() } }
     @objc private func show() { if folderItem.isEnabled { actions?.showDataFolder() } }
+    @objc private func retry() { if retryItem.isEnabled { actions?.retry() } }
     @objc private func quit() { if quitItem.isEnabled { actions?.quit() } }
 }
