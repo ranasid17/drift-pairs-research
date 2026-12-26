@@ -365,16 +365,20 @@ class JobWorker:
                 self._cancel(db, row['id'])
             return bool(row)
 
-    def close(self):
+    def request_stop(self):
+        """Interrupt work but retain ownership until HTTP requests drain."""
         with self.condition:
-            if self.closing:
-                return
             self.closing = True
             self.stop.set()
-            thread = self.thread
-        if thread is not None:
-            thread.join()
-        os.close(self.owner)
+
+    def close(self):
+        self.request_stop()
+        if self.thread is not None:
+            self.thread.join()
+        with self.condition:
+            if self.owner is not None:
+                os.close(self.owner)
+                self.owner = None
 
     def __enter__(self):
         return self

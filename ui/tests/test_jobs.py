@@ -86,6 +86,22 @@ class JobTests(unittest.TestCase):
         self.assertIsNone(status['dataset_id'])
         self.assertFalse((self.root / 'downloads/v1/catalog.sqlite3').exists())
 
+    def test_shutdown_preserves_interrupted_job_until_service_releases_lock(self):
+        adapter = BlockingAdapter()
+        worker = self.worker(adapter)
+        try:
+            job = worker.submit(REQUEST, 'fixture-exit-test', CREDENTIAL)
+            self.assertTrue(adapter.entered.wait(5))
+            worker.request_stop()
+        finally:
+            adapter.released.set()
+        wait_for(worker, job, {'interrupted'})
+        with self.assertRaisesRegex(JobError, 'JOB_BUSY'):
+            self.worker(FakeAdapter([]))
+        worker.close()
+        reopened = self.worker(FakeAdapter([]))
+        self.assertEqual(reopened.status(job)['state'], 'interrupted')
+
     def test_retry_wait_cancel_and_retry_exhaustion(self):
         rate = response(status=429, headers={'Retry-After': '20'})
         adapter = FakeAdapter([reference(), rate, rate, rate])
