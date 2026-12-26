@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>OpenMarketKit · Beta sessions</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f4f7fa;color:#132f45;font:1rem/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:65rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
+header{border-bottom:2px solid #134972;display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;padding-bottom:.7rem}
+strong,h1,h2,summary,output,legend{color:#134972}
+h1{font-size:1.85rem;line-height:1.2;margin:1.25rem 0 .5rem;letter-spacing:-.025em}
+h2{font-size:1.15rem;margin:.25rem 0}
+p{margin:.35rem 0 .9rem;max-width:76ch}
+aside,details,section{border:1px solid #cad9e4;background:#fff;margin:1rem 0;padding:1.1rem}
+aside{border-inline-start:4px solid #81aecf}
+summary{font-weight:650;cursor:pointer;padding:.6rem 0}
+details{padding:.25rem 1rem}
+li{margin-block:.45rem}
+ol{padding-left:1.3rem}
+small,header span,.note{color:#415f75;font-size:.9rem}
+fieldset{border:none;min-width:0;margin:0;padding:0}
+legend{padding:0;margin-bottom:.75rem;font-weight:650;font-size:1.1rem}
+.sessions{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+button,input,select{font:inherit;color:inherit;background:#fff;border:1px solid #517a9a;border-radius:4px;min-height:44px;padding:.5rem .65rem;max-width:100%}
+button{font-weight:600;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#134972;border-color:#134972}
+button:disabled{cursor:default;color:#415f75;background:#edf4fa}
+button:hover:not(:disabled){box-shadow:inset 0 -3px #2480c6}
+:focus-visible{outline:3px solid #2480c6;outline-offset:3px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:1rem;margin:1rem 0}
+label{display:grid;gap:.3rem;align-content:end;font-size:.94rem;font-weight:600;min-width:0}
+input,select{font-size:1rem;font-weight:400;min-width:0;width:100%}
+.consent{display:flex;align-items:center;gap:.6rem;min-height:44px}
+input[type=checkbox]{width:1.25rem;min-height:1.25rem;flex-shrink:0;accent-color:#134972}
+table{border-collapse:collapse;width:100%;margin:1rem 0}
+th,td{border-bottom:1px solid #cad9e4;text-align:right;padding:.6rem .35rem}
+th:first-child{text-align:left}
+thead{background:#edf4fa;color:#134972}
+output{display:block;font-weight:600;margin:.75rem 0}
+@media(max-width:32rem){section{padding:.75rem}th,td{padding:.45rem .15rem;font-size:.875rem}}
+@media print{body{background:white}main{padding:0}main>:not(header,h1,#results),button{display:none}section{border:none;padding:0}#results:not(.complete){display:none}}
+</style>
+</head>
+<body>
+<main>
+<header><strong>OpenMarketKit</strong><span>Maintainer worksheet · External beta</span></header>
+<h1>Five independent sessions</h1>
+<p>Begin after native acceptance on both platforms. Use the same verified candidate throughout. Keep this worksheet out of sight of participants.</p>
+<aside><strong>Private, temporary notes</strong>
+<p>This page sends nothing and stores no results. Clear entries before leaving. Keep a private, anonymous tally between sessions and re-enter it here. Print only the group summary after all five.</p>
+<p>Before launch, use a clean, isolated test machine or Docker engine. Drift and OpenMarketKit share the drift-web_downloads volume. Saved data can reveal existing tickers and dates. Never ask someone to delete their library. Reschedule if a clean environment is unavailable.</p>
+<p>Keep screen sharing off. Take verbal answers only. Never collect names, keys, screenshots, recordings, datasets, logs or file paths.</p></aside>
+<details>
+<summary>Before the session · Consent and task</summary>
+<p>Recruit five independent volunteers. Aim for two options researchers, two Python users with files and one less technical user. Give each the verified download link and the same task.</p>
+<h2>Ask first</h2>
+<p>“May I listen as you try the offline example and record anonymous timings, outcomes and obstacles? Participation is voluntary. You can skip the private file task, stop or withdraw. I’ll share only group results. I won’t record the session or ask for your files.”</p>
+<h2>Read aloud</h2>
+<p>“Install the candidate. Using the built-in example without a key, explain the missing prices, what changed between versions and what the prices alone can tell you. Close and reopen the workspace offline and check your findings. Tell me when you have your first finding.”</p>
+<p>Time setup until the workspace opens. Start the example clock then. Do not coach. Afterward, ask what they misunderstood, what they would check manually and whether this replaced any steps. Offer a private import of a file they are allowed to use. Accept a verbal outcome only.</p>
+</details>
+<details>
+<summary>Scoring key · Maintainer only</summary>
+<p>Version A has five prices from eight selected contract-days. One successful request returned no bar, one was denied and one was interrupted. B adds the 100 put on January 3 and revises the January 2 call at 95 from $6.10 to $6.15. Prices alone cannot establish expected coverage.</p>
+<p>Count an unaided completion only for a correct explanation and offline reopen without help in under 300 seconds. Record setup separately. For an incomplete session enter seconds spent before stopping. The three-of-five goal counts successful imports only. Track blocked attempts separately. Declining or skipping a file is not an attempt. A useful outcome requires a real discrepancy found or a manual check replaced.</p>
+<p>Ask separately whether a single follow-up in 30 days is welcome. If yes, arrange it privately with the participant and keep contact details outside these notes. Ask about repeat use. Record missing replies separately. Aim for three repeat users. Remove contact details when follow-up ends.</p>
+<p>Use only anonymized categories in the tracker. File reproducible problems with fictional examples. Escalate any data loss, exposure or misleading comparison immediately and pause testing. Delete private tallies after the follow-up.</p>
+</details>
+<noscript>Enable local JavaScript for the worksheet or use the scoring key on paper.</noscript>
+<section aria-labelledby="record">
+<h2 id="record">Session notes</h2>
+<div class="sessions" role="group" aria-label="Select a session"></div>
+<div id="entries"></div>
+<p class="note">Uncheck consent to erase this session. A missed task still counts as a session. Replace withdrawn volunteers.</p>
+</section>
+<section id="results" aria-labelledby="summary">
+<h2 id="summary">Group results</h2>
+<output id="progress" aria-live="polite"></output>
+<table>
+<thead><tr><th scope="col">Measure</th><th scope="col">Count</th><th scope="col">Goal</th></tr></thead>
+<tbody>
+<tr><th scope="row">Unaided under 5 min</th><td id="unaided">0</td><td>4 / 5</td></tr>
+<tr><th scope="row">Successful imports</th><td id="files">0</td><td>3 / 5</td></tr>
+<tr><th scope="row">Useful findings</th><td id="useful">0</td><td>2 / 5</td></tr>
+</tbody></table>
+<p id="attempts"></p>
+<p id="timings"></p>
+<p id="obstacles"></p>
+<p id="follow"></p>
+<p class="note">Report the candidate revision, platform mix and limitations with these counts. Meeting the goals does not authorize release.</p>
+<button id="print" disabled>Print group summary</button>
+</section>
+</main>
+<template>
+<fieldset>
+<legend></legend>
+<label class="consent"><input type="checkbox" name="consent">Participant agreed to anonymous notes</label>
+<div class="fields" hidden>
+<label>Setup time (seconds)<input type="number" name="setup" required min="0"></label>
+<label>First finding (seconds)<input type="number" name="first" min="0" placeholder="None observed"></label>
+<label>Time on task (seconds)<input type="number" name="elapsed" min="0" required></label>
+<label>Example outcome<select name="outcome" required>
+<option value="">Choose…</option><option>Unaided</option><option>Help needed</option><option>Incomplete</option><option>Setup blocked</option></select></label>
+<label>Own file<select name="file" required><option value="">Choose…</option><option>Not reached</option><option>Imported</option><option>Blocked</option><option>Declined</option></select></label>
+<label>Useful outcome<select name="finding" required><option value="">Choose…</option><option>Discrepancy</option><option>Check replaced</option><option>Neither</option></select></label>
+<label>Manual steps saved<input type="number" name="steps" min="0" placeholder="Unknown"></label>
+<label>Main obstacle<select name="blocker" required><option value="">Choose…</option><option>None</option><option>Setup</option><option>Navigation</option><option>Misinterpretation</option><option>Import</option><option>Reopen</option><option>Other</option></select></label>
+<label>30-day check<select name="followup" required><option value="">Choose…</option><option>Declined</option><option>Scheduled</option><option>Used again</option><option>Did not return</option><option>No reply</option></select></label>
+</div>
+<output></output>
+</fieldset>
+</template>
+<script>
+const byId = id => document.getElementById(id);
+const sessions = [];
+function calculate() {
+  let count=0, unaided=0, files=0, failedImports=0, useful=0;
+  const obstacles = new Map(), followups = new Map();
+  const times = {setup:[], first:[], steps:[]};
+  function median(values) {
+    if (values.length<3) return 'insufficient responses';
+    values.sort((a,b)=>a-b);
+    const mid = Math.floor(values.length/2);
+    return (values.length%2 ? values[mid] : (values[mid-1]+values[mid])/2)+' (n='+values.length+')';
+  }
+  function increment(map, key) { map.set(key,(map.get(key)||0)+1); }
+  function summary(map) { return Array.from(map, ([key,n])=>key+' '+n).join(' · '); }
+  for (const {fields, el} of sessions) {
+    const {consent, setup, first, elapsed, outcome, file, finding, blocker, followup} = fields;
+    const result = el.querySelector('output');
+    const section = el.querySelector('.fields');
+    section.hidden = !consent.checked;
+    if (!consent.checked) {
+      for (const field of section.querySelectorAll('input,select')) field.value='';
+      result.textContent='Awaiting consent';
+      continue;
+    }
+    const blocked = outcome.value==='Setup blocked';
+    for (const field of [first,elapsed]) {
+      field.disabled=blocked;
+      if (blocked) field.value='';
+    }
+    if (blocked) {
+      file.value='Not reached';
+      finding.value='Neither';
+      blocker.value='Setup';
+      fields.steps.value='';
+    }
+    for (const field of [file,finding,blocker,fields.steps]) field.disabled=blocked;
+    first.required=outcome.value==='Unaided';
+    elapsed.min=String(Math.max(1,Number(first.value)));
+    if (!Object.values(fields).every(field=>!field.willValidate || field.validity.valid)) {
+      result.textContent=first.value && elapsed.value && Number(first.value)>Number(elapsed.value)
+        ? 'First finding must be within the example time.' : 'Incomplete · Check all answers. Use whole seconds and at least one second on task.';
+      continue;
+    }
+    count++;
+    for (const [key,values] of Object.entries(times)) {
+      const input = fields[key];
+      if (!input.disabled && input.value!=='' && !(blocked && key==='setup')) values.push(input.valueAsNumber);
+    }
+    if (outcome.value==='Unaided' && Number(elapsed.value)<300) unaided++;
+    if (file.value==='Imported') files++;
+    if (file.value==='Blocked') failedImports++;
+    if (!blocked && finding.value!=='Neither') useful++;
+    increment(obstacles,blocker.value);
+    increment(followups,followup.value);
+    result.textContent='Included in group results';
+  }
+  byId('unaided').textContent=unaided;
+  byId('files').textContent=files;
+  byId('useful').textContent=useful;
+  byId('attempts').textContent=count ?
+    'Private imports · '+(files+failedImports)+' attempted · '+failedImports+' blocked' : '';
+  byId('obstacles').textContent=count ? 'Main obstacle · '+summary(obstacles) : '';
+  byId('follow').textContent=count ? 'Follow-up · '+summary(followups) : '';
+  byId('progress').textContent=count+' of 5 sessions recorded · '+(count<5 ? 'In progress' :
+    unaided>=4 && files>=3 && useful>=2 ? 'All three goals met' : 'Review missed goals');
+  byId('print').disabled=count!==5;
+  byId('results').classList.toggle('complete',count===5);
+  byId('timings').textContent=count===5 ?
+    'Medians · Setup seconds '+median(times.setup)+' · First finding seconds '+median(times.first)+
+    ' · Manual steps saved '+median(times.steps) : '';
+}
+function select(index) {
+  sessions.forEach(({el,button},i)=>{
+    el.hidden=i!==index;
+    button.setAttribute('aria-pressed',String(i===index));
+  });
+}
+for (let i=0;i<5;i++) {
+  const el=document.querySelector('template').content.firstElementChild.cloneNode(true);
+  const button=document.createElement('button');
+  button.textContent=el.querySelector('legend').textContent='Session '+(i+1);
+  button.onclick=()=>select(i);
+  document.querySelector('.sessions').append(button);
+  byId('entries').append(el);
+  const fields=Object.fromEntries(Array.from(el.querySelectorAll('input,select'),field=>[field.name,field]));
+  el.addEventListener('input',calculate);
+  sessions.push({el,button,fields});
+}
+byId('print').onclick=()=>window.print();
+function clearNotes() {
+  for (const {fields} of sessions) fields.consent.checked=false;
+  select(0);
+  calculate();
+}
+window.addEventListener('pagehide',clearNotes);
+clearNotes();
+</script>
+</html>
