@@ -28,6 +28,8 @@ UI_ROOT = Path(__file__).resolve().parent
 
 
 class Application:
+    cookie_name = "drift_session"
+
     def __init__(self, workspace, port, *, jobs=None, job_session=None,
                  fixture=False, clock=time.monotonic, idle_seconds=1800):
         self.workspace = workspace
@@ -116,7 +118,7 @@ class Application:
         cookie = SimpleCookie()
         try:
             cookie.load(env.get('HTTP_COOKIE', ''))
-            session_id = cookie['drift_session'].value if 'drift_session' in cookie else ''
+            session_id = cookie[self.cookie_name].value if self.cookie_name in cookie else ''
         except Exception:
             session_id = ''
         with self.lock:
@@ -138,7 +140,7 @@ class Application:
                                      'connected': bool(self.session['connection'].credential),
                                      'fixture': self.fixture, 'idle_seconds': self.idle_seconds,
                                      'dates': defaults()},
-                                     [('Set-Cookie', f"drift_session={self.session['id']}; Path=/; HttpOnly; SameSite=Strict")])
+                                     [('Set-Cookie', f"{self.cookie_name}={self.session['id']}; Path=/; HttpOnly; SameSite=Strict")])
             if method not in ('GET', 'HEAD'):
                 token = env.get('HTTP_X_CSRF_TOKEN', '')
                 if not valid or not hmac.compare_digest(token, self.session['csrf']):
@@ -148,7 +150,7 @@ class Application:
                     disconnecting = self._disconnect()
                     return self.response(start, '200 OK',
                                          {'state': 'disconnecting' if disconnecting else 'disconnected'},
-                                         [('Set-Cookie', 'drift_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')])
+                                         [('Set-Cookie', f'{self.cookie_name}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0')])
             if self.jobs and (path == '/api/v1/jobs' or path.startswith('/api/v1/jobs/')):
                 if not valid:
                     return self.error(start, '403 Forbidden', 'INVALID_SESSION', 'Session verification failed.')
@@ -397,6 +399,15 @@ class Application:
         return self.error(start, '404 Not Found', 'NOT_FOUND', 'Resource not found.')
 
 
+def bind_workspace(app, host, port, *, channels=None):
+    """Keep request limits identical across desktop and container launchers."""
+    server = create_server(app, map=channels, host=host, port=port, threads=4, connection_limit=32,
+                           channel_timeout=15, max_request_header_size=8192, max_request_body_size=64 * 1024 * 1024 + 1,
+                           expose_tracebacks=False, trusted_proxy=None)
+    app.authority = f'127.0.0.1:{server.effective_port}'
+    return server
+
+
 def main(*, container=False):
     parser = argparse.ArgumentParser(description='Start the local OpenMarketKit workspace')
     parser.add_argument('--workspace-root', required=True, type=Path)
@@ -424,14 +435,11 @@ def main(*, container=False):
     try:
         # Compose publishes only on host loopback. Keep Host and Origin validation on that address.
         host = '0.0.0.0' if container else '127.0.0.1'
-        server = create_server(app, host=host, port=args.port, threads=4, connection_limit=32,
-                               channel_timeout=15, max_request_header_size=8192, max_request_body_size=64 * 1024 * 1024 + 1,
-                               expose_tracebacks=False, trusted_proxy=None)
+        server = bind_workspace(app, host, args.port)
     except OSError:
         jobs.close()
         print('Could not start OpenMarketKit. Check that the selected port is available.', file=sys.stderr)
         return 1
-    app.authority = f'127.0.0.1:{server.effective_port}'
     print(f'OpenMarketKit workspace: http://{app.authority}', flush=True)
     try:
         server.run()
