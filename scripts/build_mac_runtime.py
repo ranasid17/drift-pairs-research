@@ -54,7 +54,7 @@ def smoke(executable):
         return json.loads(frozen)
 
 
-def build(destination):
+def freeze(destination, *, bundle_id=None):
     if (sys.platform, platform.machine(), platform.python_version()) != ("darwin", "arm64", "3.15.2"):
         raise ValueError("Build with native shared-library CPython 3.15.2 on Apple Silicon")
     pins = inventory()
@@ -64,13 +64,19 @@ def build(destination):
         args = [sys.executable, "-I", "-m", "PyInstaller", "--onedir", "--collect-all", "tzdata", "--target-arch", "arm64",
                 "--distpath", destination, "--specpath", tmp, "--workpath", tmp,
                 "--paths", ROOT, "--paths", ROOT / "src", "--name", BINARY]
+        if bundle_id:
+            args += ["--windowed", "--osx-bundle-identifier", bundle_id]
         for name in sorted(set(pins) - {"setuptools", "wheel", "altgraph", "macholib", "pyinstaller", "pyinstaller-hooks-contrib"}):
             args += ["--copy-metadata", name]
         for resource in resources():
             args += ["--add-data", resource]
         subprocess.run([*args, PROBE], check=True, cwd=tmp,
                        env={**os.environ, "PYINSTALLER_CONFIG_DIR": tmp})
-    return smoke(destination / BINARY / BINARY)
+
+
+def build(destination):
+    freeze(destination)
+    return smoke(destination.absolute() / BINARY / BINARY)
 
 
 if __name__ == "__main__":

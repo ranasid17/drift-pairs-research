@@ -43,3 +43,23 @@ outside the checkout. A separate synthetic options ZIP test exercised the
 frozen decoder and verified that a corrupt archive fails. System time zones
 initially masked missing data, so the build explicitly collects tzdata.
 These are development-host observations only. Repeat on the integrated app.
+
+## Package the internal app
+
+Continue with the same build environment on a Mac that permits disk image
+creation. The destination must not exist. The app and volume names deliberately
+say **Internal Probe**. The probe version 0.0.1 and default packaging icon are
+placeholders. Integration will supply the actual launcher, version and artwork.
+
+```sh
+"$py" scripts/package_mac_probe.py "$work/Mac packaging test"
+app="$work/Mac packaging test/volume/OpenMarketKit Internal Probe.app"
+(cd "$work" && env -i PATH=/usr/bin:/bin HOME="$work" PYTHONTZPATH='' "$app/Contents/MacOS/omk-worker")
+```
+
+This command runs the app executable directly so its JSON output is visible.
+A Finder launch would simply run the checks and exit. The builder validates the
+plist, directories, executable mode and arm64 architecture before running the
+probe. It stages only the app, license and explanatory text in the disk image,
+then runs `hdiutil verify` before moving the completed folder into place.
+Do not use partial output from a failed build. Rebuild in a fresh directory.
