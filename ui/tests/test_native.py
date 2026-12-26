@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 
-class NativeServiceTests(unittest.TestCase):
+class NativeProcess:
     def setUp(self):
         home = tempfile.TemporaryDirectory(prefix='OMK 私 ')
         self.addCleanup(home.cleanup)
@@ -30,6 +30,8 @@ class NativeServiceTests(unittest.TestCase):
         self.assertTrue(select.select([child.stdout], [], [], 30)[0], 'Startup timed out')
         return child
 
+
+class NativeServiceTests(NativeProcess, unittest.TestCase):
     def test_ready_only_after_binding_and_both_stop_paths(self):
         for command in (b'QUIT\n', b''):
             with self.subTest(command=command):

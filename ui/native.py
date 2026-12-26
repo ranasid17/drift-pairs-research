@@ -1,30 +1,11 @@
 """Mac launcher child. Run with python -m ui.native and a private stdin pipe."""
 import os
-from pathlib import Path
 import select
 import sqlite3
-import stat
 import sys
 
 from ui.app import Application, bind_workspace
-from ui.jobs import JobWorker
-
-
-def library_path():
-    return Path.home() / 'Library' / 'Application Support' / 'OpenMarketKit'
-
-
-def prepare_library():
-    root = library_path()
-    if not root.is_absolute():
-        raise ValueError('Invalid home directory')
-    for folder in (root.parent.parent, root.parent, root):
-        folder.mkdir(mode=0o700, exist_ok=True)
-        info = folder.lstat()
-        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
-                or info.st_mode & (0o077 if folder == root else 0o022)):
-            raise ValueError('Unsafe application directory')
-    return root
+from ui.native_store import library_slot, open_library
 
 
 class NativeApplication(Application):
@@ -33,7 +14,7 @@ class NativeApplication(Application):
 
 
 def serve(root, control):
-    with JobWorker(root) as jobs:
+    with open_library(root) as jobs:
         app = NativeApplication(root, 0, jobs=jobs)
         app.job_session = app.job_inputs
         channels = {}
@@ -63,7 +44,8 @@ def serve(root, control):
 def main():
     try:
         os.umask(0o077)
-        serve(prepare_library(), sys.stdin.fileno())
+        with library_slot() as root:
+            serve(root, sys.stdin.fileno())
     except (OSError, ValueError, sqlite3.Error):
         print('Could not open OpenMarketKit. Check for another running copy and library permissions.',
               file=sys.stderr)
