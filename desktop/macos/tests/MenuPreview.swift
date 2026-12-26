@@ -26,6 +26,7 @@ final class MenuPreview: NSObject, NSApplicationDelegate, WorkspaceActions {
 
     func openWorkspace() { record("Open Workspace") }
     func showDataFolder() { record("Show Data Folder") }
+    func retry() { controls.update(.starting) }
     func quit() {
         events.append("Quit")
         controls.update(.stopping)
@@ -61,6 +62,14 @@ final class MenuPreview: NSObject, NSApplicationDelegate, WorkspaceActions {
         }
         precondition(events == ["Open Workspace", "Show Data Folder", "Quit"])
         precondition(menu.items.allSatisfy { !$0.isEnabled || $0.isSeparatorItem })
+        let retry = menu.indexOfItem(withTitle: "Retry Startup")
+        precondition(menu.item(at: retry)?.isHidden == true)
+        controls.update(.failed)
+        precondition(menu.item(at: open)?.isEnabled == false)
+        precondition(menu.item(at: retry)?.isHidden == false)
+        precondition(menu.item(at: retry)?.isEnabled == true)
+        menu.performActionForItem(at: retry)
+        precondition(menu.item(at: retry)?.isHidden == true)
         print("Verified native Mac menu states, keyboard shortcuts and command dispatch.")
     }
 }
